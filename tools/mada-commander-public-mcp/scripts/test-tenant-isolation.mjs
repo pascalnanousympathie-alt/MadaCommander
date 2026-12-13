@@ -197,7 +197,7 @@ try {
   assert.equal(listA.status,200);assert.equal(listB.status,200);
   assert.ok(listA.body.jobs.some(j=>j.jobId===jobId&&j.status==="queued"));
   assert.ok(!listB.body.jobs.some(j=>j.jobId===jobId));
-  assert.deepEqual(Object.keys(listA.body.jobs.find(j=>j.jobId===jobId)).sort(),["jobId","projectId","profile","status","createdAt","startedAt","finishedAt"].sort());
+  assert.deepEqual(Object.keys(listA.body.jobs.find(j=>j.jobId===jobId)).sort(),["jobId","projectId","profile","status","priority","createdAt","startedAt","finishedAt"].sort());
   const foreignCancel=await localApi("/api/jobs",sessionB,{action:"cancel",jobId},"cookie");assert.equal(foreignCancel.status,404);
   const extra=await rpc(accessA,"mada_run_diagnostics",{projectId:"shared",agentId:projectA.agentId,profile:"git_status"});
   const extraId=extra.body.result.structuredContent.jobId;
@@ -207,6 +207,16 @@ try {
   assert.equal(cancelled.status,200);assert.equal(cancelled.body.status,"cancelled");
   assert.equal((await localApi("/api/jobs",sessionA,{action:"cancel",jobId:extraId},"cookie")).status,404);
   pass("web dashboard lists only owned job metadata and cancels only owned queued work");
+  const foreignPriority=await localApi("/api/jobs",sessionB,{action:"priority",jobId,priority:"high"},"cookie");
+  assert.equal(foreignPriority.status,404);
+  assert.equal((await localApi("/api/jobs",sessionA,{action:"priority",jobId,priority:"urgent"},"cookie")).status,400);
+  const preferred=await rpc(accessA,"mada_run_diagnostics",{projectId:"shared",agentId:projectA.agentId,profile:"toolchain"});
+  const preferredId=preferred.body.result.structuredContent.jobId;
+  assert.equal((await localApi("/api/jobs",sessionA,{action:"priority",jobId:preferredId,priority:"high"},"cookie")).status,200);
+  assert.ok((await webJobs(sessionA)).body.jobs.some(j=>j.jobId===preferredId&&j.priority==="high"));
+  // An aged job cannot be starved by a stream of high-priority diagnostics.
+  await query("UPDATE mada_public_jobs SET created_at=now()-interval '3 minutes' WHERE id=$1",[jobId]);
+  pass("job priority is owner-scoped, bounded and ages old queued work");
 
   const foreignJob = await rpc(accessB, "mada_job_status", { jobId });
   assert.equal(foreignJob.body.result.isError, true);
@@ -220,6 +230,9 @@ try {
   assert.equal(aPoll.status, 200);
   assert.equal(aPoll.body.job.jobId, jobId);
   assert.equal(aPoll.body.job.profile, "git_status");
+  assert.equal((await localApi("/api/jobs",sessionA,{action:"priority",jobId,priority:"high"},"cookie")).status,404);
+  assert.equal((await localApi("/api/agent/poll",tokenA,{})).body.job,null);
+  const blockedPoll=await localApi("/api/agent/poll",tokenA,{recoveryProtocol:1});assert.equal(blockedPoll.body.recoveryRequired,true);assert.equal(blockedPoll.body.jobId,jobId);
   assert.equal((await localApi("/api/jobs",sessionA,{action:"cancel",jobId},"cookie")).status,404);
   const bComplete = await localApi("/api/agent/complete", tokenB, {
     jobId, status: "succeeded", result: { branch: "fake", head: "deadbeef", dirtyCount: 0 }
@@ -237,6 +250,14 @@ try {
   const bStatus = await rpc(accessB, "mada_job_status", { jobId });
   assert.equal(bStatus.body.result.isError, true);
   pass("only the owning agent can complete a job and only its owner can read results");
+  const ordinary=await rpc(accessA,"mada_run_diagnostics",{projectId:"shared",agentId:projectA.agentId,profile:"inventory"});
+  const ordinaryId=ordinary.body.result.structuredContent.jobId;
+  await query("UPDATE mada_public_jobs SET created_at=now()-interval '15 seconds' WHERE id=$1",[ordinaryId]);
+  const pPoll=await localApi("/api/agent/poll",tokenA,{recoveryProtocol:1});
+  assert.equal(pPoll.body.job.jobId,preferredId);
+  assert.equal((await localApi("/api/agent/complete",tokenA,{jobId:preferredId,status:"succeeded",result:{node:"fixture",npm:"fixture",git:"fixture",javaAvailable:false,gradleWrapperPresent:false}})).status,200);
+  assert.equal((await localApi("/api/jobs",sessionA,{action:"cancel",jobId:ordinaryId},"cookie")).status,200);
+  pass("high-priority independent diagnostics precede fresh normal jobs without parallel claims");
 
   // Exercise actual local OAuth token routes without Google credentials, an
   // external redirect, or a real user session. Never print fixture tokens.

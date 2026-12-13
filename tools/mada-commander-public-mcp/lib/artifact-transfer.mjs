@@ -6,10 +6,12 @@ import {createHash,randomUUID} from "node:crypto";
 import {boundedFile,binaryChecksum} from "./developer-tools.mjs";
 import {resolveWorkspacePath,partsFor} from "./agent-operations.mjs";
 import {redactSensitive} from "./security.mjs";
+import {privateDirectory,readPrivate,writePrivate} from "./agent-runtime.mjs";
 
 const MAX=256*1024*1024, MAX_CHUNK=32768, TTL=30*60*1000;
 const APPROVED=new Set([".png",".jpg",".jpeg",".webp",".gif",".bmp",".ico",".wav",".mp3",".flac",".ogg",".m4a",".mp4",".mov",".webm",".mkv",".pdf",".apk",".aab",".wasm",".glb"]);
-const sessions=new Map();
+const sessions=new Map(),loadedStores=new Set();
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ext=name=>path.extname(name).toLowerCase();
 const hash=bytes=>createHash("sha256").update(bytes).digest("hex");
 function fail(message){throw Error(message);}
@@ -66,6 +68,7 @@ async function snapshot(project,name,localFile){
     while(wrote<bytesRead){const r=await out.write(buf,wrote,bytesRead-wrote,pos+wrote);if(!r.bytesWritten)fail("Snapshot write incomplete");wrote+=r.bytesWritten;}
     pos+=bytesRead;
    }
+   await out.sync();
   }finally{await out.close();}
   return {bytes:pos,sha256:digest.digest("hex")};
  });
@@ -118,27 +121,121 @@ async function listArtifacts(project,a){
  items.sort((a,b)=>a.relativeFile.localeCompare(b.relativeFile));
  return {artifacts:items,visited:Math.min(visited,1500),truncated};
 }
-async function release(id,s){
- if(sessions.get(id)===s)sessions.delete(id);
- clearTimeout(s.timer);
- if(s.dir)await fs.rm(s.dir,{recursive:true,force:true});
+// A paired worker is single-instance (agent-runtime worker lock). Only
+// its own private state directory is used. A persisted owner is a hash
+// of pairing, server origin, project alias and canonical workspace root.
+function record(s,phase="ready"){
+ return {version:1,phase,owner:s.owner,kind:s.kind,name:s.name,bytes:s.bytes,sha256:s.sha256,offset:s.offset,expiresAt:s.expiresAt};
 }
-function touch(id,s){
+async function syncDirectory(dir){
+ if(process.platform==="win32")return;
+ const h=await fs.open(dir,"r");try{await h.sync();}finally{await h.close();}
+}
+async function persist(s,phase="ready"){
+ if(s.store){await writePrivate(path.join(s.dir,"meta.json"),record(s,phase));await syncDirectory(s.dir);}
+}
+async function checkPayload(s){
+ const st=await fs.lstat(s.file);
+ if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||
+    (process.platform!=="win32"&&(st.uid!==process.getuid()||(st.mode&0o077)!==0)))fail("Unsafe private transfer payload");
+ return st;
+}
+async function release(id,s){
  clearTimeout(s.timer);
- s.expiresAt=Date.now()+TTL;
- s.timer=setTimeout(()=>{if(!s.busy)release(id,s).catch(()=>{});else touch(id,s);},TTL);
+ if(s.store){
+  // Retire a valid record before removal so interruption cannot resurrect it.
+  await persist(s,"retired");
+  for(const name of ["payload","meta.json"])await fs.unlink(path.join(s.dir,name)).catch(e=>{if(e.code!=="ENOENT")throw e;});
+  await fs.rmdir(s.dir);await syncDirectory(s.store);
+ }else if(s.dir)await fs.rm(s.dir,{recursive:true,force:true});
+ if(sessions.get(id)===s)sessions.delete(id);
+}
+function schedule(id,s){
+ clearTimeout(s.timer);
+ s.timer=setTimeout(()=>{
+  if(!s.busy)release(id,s).catch(()=>{});
+  else schedule(id,s);
+ },Math.max(1000,s.expiresAt-Date.now()));
  s.timer.unref();
 }
-async function reserve(owner,kind,name){
- if(sessions.size>=2)fail("Local binary transfer capacity reached");
- const id=randomUUID(),s={owner,kind,name,busy:true,offset:0,dir:null};
- sessions.set(id,s);
- try{s.dir=await fs.mkdtemp(path.join(os.tmpdir(),"mada-transfer-"));s.file=path.join(s.dir,"payload");touch(id,s);return {id,s};}
- catch(e){await release(id,s);throw e;}
+async function touch(id,s){
+ s.expiresAt=Date.now()+TTL;
+ await persist(s);
+ schedule(id,s);
 }
-function owned(id,owner,kind){
+async function transferStore(project){
+ if(!project.transferStateDir||process.platform==="win32")return null;
+ if(typeof project.transferServer!=="string"||!project.transferServer.startsWith("https://"))fail("Private transfer pairing unavailable");
+ await privateDirectory(project.transferStateDir);
+ const store=path.join(await fs.realpath(project.transferStateDir),"binary-transfers-v1");
+ await privateDirectory(store);
+ if(loadedStores.has(store))return store;
+ const restored=[];
+ // Only known UUID directories may be adopted. Invalid state blocks
+ // further transfers rather than deleting user or unrecognized files.
+ for(const id of await fs.readdir(store)){
+  if(!uuid.test(id))fail("Invalid private transfer state; inspect locally");
+  const dir=path.join(store,id);
+  const st=await fs.lstat(dir);
+  if(!st.isDirectory()||st.isSymbolicLink())fail("Invalid private transfer directory");
+  await privateDirectory(dir);
+  const names=await fs.readdir(dir);
+  // Recover only our atomic metadata temp files, never arbitrary entries.
+  for(const n of names){
+   if(/^meta\.json\.[0-9a-f-]{36}\.tmp$/.test(n)){
+    // An interrupted atomic metadata write can contain partial JSON.
+    // Remove only this owned, bounded regular temporary file.
+    const temp=path.join(dir,n),st=await fs.lstat(temp);
+    if(!st.isFile()||st.isSymbolicLink()||st.nlink!==1||st.size>131072||
+      (process.platform!=="win32"&&(st.uid!==process.getuid()||(st.mode&0o077)!==0)))fail("Unsafe transfer checkpoint temporary file");
+    await fs.unlink(temp);
+   }else if(!["meta.json","payload"].includes(n))fail("Invalid private transfer state; inspect locally");
+  }
+  const m=await readPrivate(path.join(dir,"meta.json"));
+  if(!m){
+   if((await fs.readdir(dir)).length)fail("Missing private transfer checkpoint");
+   await fs.rmdir(dir);continue;
+  }
+  if(m.version!==1||!["initializing","ready","retired"].includes(m.phase)||!["upload","download"].includes(m.kind)||
+    typeof m.owner!=="string"||!/^[0-9a-f]{64}$/.test(m.owner)||!Number.isSafeInteger(m.expiresAt))fail("Invalid private transfer checkpoint");
+  partsFor(m.name);allowed(m.name);
+  const s={...m,store,dir,file:path.join(dir,"payload"),busy:false,timer:null};
+  if(m.phase!=="ready"||m.expiresAt<=Date.now()){await release(id,s);continue;}
+  if(m.expiresAt>Date.now()+TTL||!Number.isSafeInteger(m.bytes)||m.bytes<1||m.bytes>MAX||
+    !/^[a-f0-9]{64}$/.test(m.sha256)||!Number.isSafeInteger(m.offset)||m.offset<0||m.offset>m.bytes)fail("Invalid private transfer checkpoint");
+  const payload=await checkPayload(s);
+  if(s.kind==="upload"){
+   if(payload.size<s.offset||payload.size>s.bytes||payload.size-s.offset>MAX_CHUNK)fail("Private upload checkpoint mismatch");
+   // A crash after writing but before committing metadata: retain only
+   // acknowledged bytes. The caller may resend the unacknowledged chunk.
+   if(payload.size>s.offset){
+    const h=await fs.open(s.file,"r+");try{await h.truncate(s.offset);await h.sync();}finally{await h.close();}
+   }
+  }else{
+   const actual=await fileHash(s.file);
+   if(s.offset!==0||actual.bytes!==s.bytes||actual.sha256!==s.sha256)fail("Private download checkpoint mismatch");
+  }
+  restored.push([id,s]);
+ }
+ if(restored.length+sessions.size>2)fail("Local binary transfer capacity reached");
+ for(const [id,s] of restored){if(sessions.has(id))fail("Duplicate private transfer");sessions.set(id,s);schedule(id,s);}
+ loadedStores.add(store);return store;
+}
+async function reserve(owner,kind,name,store){
+ if(sessions.size>=2)fail("Local binary transfer capacity reached");
+ const id=randomUUID(),s={owner,kind,name,busy:true,offset:0,dir:null,store,expiresAt:Date.now()+TTL};
+ sessions.set(id,s);
+ try{
+  if(store){s.dir=path.join(store,id);await fs.mkdir(s.dir,{mode:0o700});}
+  else s.dir=await fs.mkdtemp(path.join(os.tmpdir(),"mada-transfer-"));
+  s.file=path.join(s.dir,"payload");
+  await persist(s,"initializing");
+  return {id,s};
+ }catch(e){sessions.delete(id);throw e;}
+}
+function owned(id,owner,kind,store){
  const s=sessions.get(id);
- if(!s||s.owner!==owner||s.kind!==kind||s.busy||s.expiresAt<=Date.now())fail("Transfer unavailable");
+ if(!s||s.owner!==owner||s.kind!==kind||s.store!==store||s.busy||s.expiresAt<=Date.now())fail("Transfer unavailable");
  return s;
 }
 function status(id,s){return {transferId:id,relativeFile:s.name,bytes:s.bytes,sha256:s.sha256,nextOffset:s.offset,expiresAt:new Date(s.expiresAt).toISOString()};}
@@ -164,6 +261,7 @@ async function writeChunk(s,b){
   if((await h.stat()).size!==s.offset)fail("Temporary artifact size mismatch");
   while(wrote<b.length){const r=await h.write(b,wrote,b.length-wrote,s.offset+wrote);if(!r.bytesWritten)fail("Chunk write incomplete");wrote+=r.bytesWritten;}
   if((await h.stat()).size!==s.offset+b.length)fail("Chunk size verification failed");
+  if(s.store)await h.sync();
  }finally{await h.close();}
  s.offset+=wrote;
 }
@@ -179,31 +277,34 @@ export async function runArtifact(project,owner,op,a){
  // Opaque binary content cannot be reliably redacted. The paired device
  // owner must explicitly enable transport; no credentials or private archives.
  optIn();
+ const store=await transferStore(project);
+ owner=hash(owner);
  if(op==="binary_upload_start"){
   await emptyDestination(project,a.destination);
-  const {id,s}=await reserve(owner,"upload",a.destination);
-  try{await fs.writeFile(s.file,Buffer.alloc(0),{mode:0o600,flag:"wx"});s.bytes=a.bytes;s.sha256=a.sha256;s.busy=false;return status(id,s);}
+  const {id,s}=await reserve(owner,"upload",a.destination,store);
+  try{await fs.writeFile(s.file,Buffer.alloc(0),{mode:0o600,flag:"wx"});s.bytes=a.bytes;s.sha256=a.sha256;await touch(id,s);s.busy=false;return status(id,s);}
   catch(e){await release(id,s);throw e;}
  }
  if(op==="binary_download_start"){
-  const {id,s}=await reserve(owner,"download",a.relativeFile);
-  try{const meta=await snapshot(project,a.relativeFile,s.file);Object.assign(s,meta);s.busy=false;touch(id,s);return {...status(id,s),chunkBytes:4096};}
+  const {id,s}=await reserve(owner,"download",a.relativeFile,store);
+  try{const meta=await snapshot(project,a.relativeFile,s.file);Object.assign(s,meta);await touch(id,s);s.busy=false;return {...status(id,s),chunkBytes:4096};}
   catch(e){await release(id,s);throw e;}
  }
- const id=a.transferId,kind=op.startsWith("binary_upload_")?"upload":"download",s=owned(id,owner,kind);
+ const id=a.transferId,kind=op.startsWith("binary_upload_")?"upload":"download",s=owned(id,owner,kind,store);
  s.busy=true;
  try{
+  if(s.store){await privateDirectory(s.dir);await checkPayload(s);}
   switch(op){
-   case "binary_upload_status":touch(id,s);return status(id,s);
+   case "binary_upload_status":await touch(id,s);return status(id,s);
    case "binary_upload_append":{
     const b=decode(a.base64);
     if(a.offset<s.offset){
      if(!await matchesCommittedChunk(s,b,a.offset))fail("Unexpected upload offset or size");
-     touch(id,s);return status(id,s);
+     await touch(id,s);return status(id,s);
     }
     if(a.offset!==s.offset||s.offset+b.length>s.bytes)fail("Unexpected upload offset or size");
-    try{await writeChunk(s,b);}catch(e){await release(id,s);throw e;}
-    touch(id,s);return status(id,s);
+    try{await writeChunk(s,b);await touch(id,s);}catch(e){await release(id,s);throw e;}
+    return status(id,s);
    }
    case "binary_upload_finish":{
     if(s.offset!==s.bytes)fail("Upload incomplete");
@@ -219,7 +320,7 @@ export async function runArtifact(project,owner,op,a){
     if(a.offset>=s.bytes)fail("Download offset out of range");
     const buf=Buffer.alloc(Math.min(a.length,s.bytes-a.offset)),h=await fs.open(s.file,"r");let pos=0;
     try{while(pos<buf.length){const r=await h.read(buf,pos,buf.length-pos,a.offset+pos);if(!r.bytesRead)fail("Snapshot changed");pos+=r.bytesRead;}}finally{await h.close();}
-    touch(id,s);
+    await touch(id,s);
     return {transferId:id,offset:a.offset,base64:buf.toString("base64"),chunkSha256:hash(buf),nextOffset:a.offset+pos<s.bytes?a.offset+pos:null};
    }
    default:fail("Unknown artifact operation");

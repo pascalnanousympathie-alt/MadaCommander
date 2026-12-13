@@ -914,13 +914,20 @@ async function handleJobs(req, res) {
   if(!await rateLimit("web-jobs:"+user.userId,30,60)) return jsonError(res,429,"rate_limited");
   if(req.method==="POST"){
     const body=await readBody(req);
-    if(body.action!=="cancel" || typeof body.jobId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.jobId)) return jsonError(res,400,"invalid_request");
+    if(typeof body.jobId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.jobId)) return jsonError(res,400,"invalid_request");
+    if(body.action==="priority"){
+      if(!["normal","high"].includes(body.priority))return jsonError(res,400,"invalid_request");
+      const changed=await query("UPDATE mada_public_jobs SET request=jsonb_set(request,'{queuePriority}',to_jsonb($3::text),true) WHERE id=$1 AND user_id=$2 AND status='queued' AND profile IN ('git_status','toolchain','inventory') RETURNING id",[body.jobId,user.userId,body.priority]);
+      if(!changed.rowCount)return jsonError(res,404,"job_not_prioritizable");
+      return send(res,200,{jobId:changed.rows[0].id,priority:body.priority});
+    }
+    if(body.action!=="cancel")return jsonError(res,400,"invalid_request");
     const cancelled=await query("UPDATE mada_public_jobs SET status='cancelled',finished_at=now(),error_summary='' WHERE id=$1 AND user_id=$2 AND status='queued' RETURNING id",[body.jobId,user.userId]);
     if(!cancelled.rowCount) return jsonError(res,404,"job_not_cancellable");
     return send(res,200,{jobId:cancelled.rows[0].id,status:"cancelled"});
   }
-  const result=await query("SELECT id,project_id,profile,status,created_at,started_at,finished_at FROM mada_public_jobs WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[user.userId]);
-  return send(res,200,{jobs:result.rows.map(j=>({jobId:j.id,projectId:j.project_id,profile:j.profile,status:j.status,createdAt:new Date(j.created_at).toISOString(),startedAt:j.started_at?new Date(j.started_at).toISOString():null,finishedAt:j.finished_at?new Date(j.finished_at).toISOString():null}))});
+  const result=await query("SELECT id,project_id,profile,status,created_at,started_at,finished_at,CASE WHEN profile IN ('git_status','toolchain','inventory') AND request->>'queuePriority'='high' THEN 'high' ELSE 'normal' END AS priority FROM mada_public_jobs WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[user.userId]);
+  return send(res,200,{jobs:result.rows.map(j=>({jobId:j.id,projectId:j.project_id,profile:j.profile,status:j.status,priority:j.priority,createdAt:new Date(j.created_at).toISOString(),startedAt:j.started_at?new Date(j.started_at).toISOString():null,finishedAt:j.finished_at?new Date(j.finished_at).toISOString():null}))});
 }
 
 async function handleAgentRevoke(req, res) {
@@ -1033,12 +1040,10 @@ async function handleAgentPoll(req, res) {
   const job = await withTransaction(async db => {
     const updatedAgent=await db.query("UPDATE mada_public_agents SET last_seen_at = now() WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL RETURNING id", [agent.agentId, agent.userId]);
     if(!updatedAgent.rowCount)return null;
-    if(body.recoveryProtocol===1){
-      const unresolved=await db.query("SELECT id FROM mada_public_jobs WHERE agent_id=$1 AND user_id=$2 AND status='running' ORDER BY started_at LIMIT 1",[agent.agentId,agent.userId]);
-      if(unresolved.rowCount)return {recoveryRequired:true,jobId:unresolved.rows[0].id};
-    }
+    const unresolved=await db.query("SELECT id FROM mada_public_jobs WHERE agent_id=$1 AND user_id=$2 AND status='running' ORDER BY started_at LIMIT 1",[agent.agentId,agent.userId]);
+    if(unresolved.rowCount)return body.recoveryProtocol===1?{recoveryRequired:true,jobId:unresolved.rows[0].id}:null;
     const next = await db.query(
-      "SELECT id, project_id, profile, request FROM mada_public_jobs WHERE agent_id = $1 AND user_id = $2 AND status = 'queued' ORDER BY created_at ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
+      "SELECT id, project_id, profile, request FROM mada_public_jobs WHERE agent_id = $1 AND user_id = $2 AND status = 'queued' ORDER BY CASE WHEN created_at <= now()-interval '2 minutes' THEN 0 WHEN profile IN ('git_status','toolchain','inventory') AND request->>'queuePriority'='high' THEN 1 ELSE 2 END, created_at ASC,id ASC LIMIT 1 FOR UPDATE SKIP LOCKED",
       [agent.agentId, agent.userId]
     );
     if (!next.rowCount) return null;

@@ -28,3 +28,27 @@
 - v0.1.6 candidate adds account-scoped job dashboard/cancel-queued, exact-byte binary chunk replay, slow-network archive staging and isolated Termux offline installation. Targeted tests 27/27 and isolated PostgreSQL tenant tests 19/19 passed.
 - GPG encrypted synthetic backup/restore passed; production credential/key setup and off-device backup are not verified. Short soak 2/2. Actual long endurance and Android reboot need evidence.
 - Candidate does not change the 190-tool catalogue, publishing visibility, OAuth permissions, agent pairing, AI provider opt-ins or live payment activation. Read PRIVATE_OPERATIONS.md. No new runtime promotion until new CI and candidate gates.
+
+## Private recovery and general workspace candidate — 2026-12-13
+
+- Live canonical v0.1.6 is ONLINE (dpl_CHWTmAmFEuKJHrLZvVdRJ76Dr4KJ); local main
+  ab1cafc50 remains untouched. A generic workspace alias was registered on the
+  paired device without changing the other four project mappings.
+- v0.1.7 branch adds bounded independent diagnostic priority with aging,
+  single-agent recovery claims, two-way parallel local inspection batches,
+  restart-persistent POSIX binary checkpoints, daily encrypted backup dedup,
+  stage-specific soak failure diagnostics, and an idempotent workspace-init CLI.
+- Targeted regressions 34/34, isolated general workspace tests 2/2, PostgreSQL
+  isolation 21/21, daily backup synthetic encryption/dedup test passed.
+- Separate Opera Browser Connector listing and reading worked; Termux loopback
+  CDP refused connection. Native Opera connection is not verified.
+- The existing 7h v0.1.6 soak is not a PASS: a sample failed at 10:16:13Z;
+  subsequent checks recovered without observed worker restart. No corresponding
+  warning/error/fatal count was returned by Vercel for that interval. Root cause
+  not established; do not edit the running test or erase the failure.
+- Production backup local service/credential/recipient/destination remain
+  unconfigured. Fresh Google sign-in and two live accounts require owner
+  interaction. Actual Android reboot and full live coverage remain unverified.
+- No production schema/permissions, paid provider, marketplace or canonical
+  deployment change is part of this candidate. Keep the active agent stable
+  during the endurance test.

@@ -11,6 +11,7 @@ import { agentDoctor, readToolCatalogue } from "./lib/agent-doctor.mjs";
 import { AgentRequestError, retryAfter, retryable, runAgentConnection } from "./lib/agent-connection.mjs";
 import {RuntimeBlocked,privateDirectory,readPrivate,writePrivate,acquireLock,readLock,requestStop,stopRequested,runtimeInfo,createRuntime,jobJournal,resources,supervise} from "./lib/agent-runtime.mjs";
 import {manageStartup} from "./lib/agent-startup.mjs";
+import {prepareGeneralWorkspace} from "./lib/general-workspace.mjs";
 import {checkRelease,stageRelease,autoCheckRelease,installRelease} from "./lib/agent-release.mjs";
 import { workspaceList, workspaceRead, workspaceWrite, runApprovedTask, runCommand, runShellCommand, operaStatus, operaTabs, operaNavigate, operaAction, mcpIntegrationCatalog, mcpIntegrationTools, mcpIntegrationCall } from "./lib/agent-operations.mjs";
 
@@ -29,6 +30,7 @@ function usage() {
     "  mada-commander pair <https-origin>  (paste code into hidden prompt)\n" +
     "  mada-commander doctor | tools [tool-name]\n" +
     "  mada-commander project-add <id> <label> <absolute-project-path>\n" +
+    "  mada-commander workspace-init (general workspace, no Git repository required)\n" +
     "  mada-commander project-list\n" +
     "  mada-commander connect | run [--once] | supervise\n" +
     "  mada-commander disconnect | restart | connection-status | logs | version | resources\n" +
@@ -119,6 +121,7 @@ async function addProject(id, label, inputPath) {
   const config = await readConfig();
   const existing = config.projects.find(p => p.projectId === id);
   const project = { projectId: id, label: label.trim(), path: resolved };
+  if(!existing&&config.projects.length>=40)throw new RuntimeBlocked("Agent alias capacity reached. Use an existing authorized workspace.");
   if (existing) Object.assign(existing, project); else config.projects.push(project);
   await writeConfig(config);
   console.log("Registered local project alias: " + id + " (" + label.trim() + "). Absolute path remains on this device.");
@@ -215,7 +218,7 @@ async function claimAndExecute(config,journal) {
     try {
       const request = job.request && typeof job.request === "object" && !Array.isArray(job.request) ? job.request : {};
       if (ALLOWED_PROFILES.has(job.profile)) result = await runDiagnostic(job.profile, project);
-      else if (job.profile === "extended") result = {operation:request.op,data:await runExtra({...project,agentId:config.agentId},request)};
+      else if (job.profile === "extended") result = {operation:request.op,data:await runExtra({...project,agentId:config.agentId,transferStateDir:STATE_DIR,transferServer:config.serverBaseUrl},request)};
       else if (job.profile === "workspace_list") result = await workspaceList(project, request.relativeDirectory || "");
       else if (job.profile === "workspace_read") result = await workspaceRead(project, request.relativeFile);
       else if (job.profile === "workspace_write") result = await workspaceWrite(project, request.relativeFile, request.content);
@@ -312,6 +315,16 @@ async function main() {
   if (command === "project-add"){
     const lock=await acquireLock(STATE_DIR,"config");
     try{return await addProject(args[0],args[1],args.slice(2).join(" "));}finally{await lock.release();}
+  }
+  if(command==="workspace-init"){
+    if(args.length)throw Error("Use workspace-init without arguments.");
+    const lock=await acquireLock(STATE_DIR,"config");
+    try{
+      const config=await readConfig(),result=await prepareGeneralWorkspace(HOME,config.projects);
+      if(result.created){config.projects=result.projects;await writeConfig(config);}
+      console.log(JSON.stringify({projectId:"workspace",registered:true,created:result.created,requiresGit:false}));
+    }finally{await lock.release();}
+    return;
   }
   if (command === "integration-init") return initMcpIntegrationConfig();
   if (command === "integration-list") {
