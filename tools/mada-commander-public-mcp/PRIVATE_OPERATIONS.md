@@ -177,3 +177,9 @@ provider opt-ins or production promotion are introduced.
   by startup-definition tests. Never restart the live agent merely to finish a report.
 - Long endurance remains a separate strict gate; any failed sample or worker restart
   fails that run. Do not discard historic failures.
+
+
+### v0.1.8 dashboard and network tolerance
+
+- The Devices page shows account-scoped connected/offline agent counts and queued, running, succeeded and failed job counts. It refreshes every 30 seconds only while signed in and the page is visible. Hiding the page pauses polling; returning refreshes immediately. Session-epoch checks discard late responses after logout or account changes. It never exposes job inputs, outputs, tokens or local file paths.
+- The strict endurance canary defaults to a 30-second per-request timeout (bounded 5–60 seconds), configurable with `--request-timeout-ms`. It does not retry, forgive or remove a failed sample. The timeout only accommodates slower mobile connections; the final gate still requires zero failed samples and zero agent restarts.

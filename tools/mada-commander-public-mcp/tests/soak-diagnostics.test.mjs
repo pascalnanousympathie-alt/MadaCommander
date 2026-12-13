@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {failureDetails,curlTiming} from "../scripts/soak-diagnostics.mjs";
+import {failureDetails,curlTiming,boundedRequestTimeout} from "../scripts/soak-diagnostics.mjs";
 test("nested transport cause codes are retained without raw errors",()=>{
  const secret="do-not-log-raw-error";
  const err=new TypeError(secret,{cause:new AggregateError([
@@ -31,4 +31,12 @@ test("malformed output and unrecognized codes cannot leak",()=>{
  const r=curlTiming("credential-like-content","ENOENT");
  assert.equal(r.exitCode,null);assert.equal(r.httpStatus,null);assert.equal(r.totalMs,null);
  assert.ok(!JSON.stringify(r).includes("credential-like-content"));
+});
+
+test("soak request timeout defaults to 30 seconds and remains bounded",()=>{
+ assert.equal(boundedRequestTimeout(undefined),30000);
+ assert.equal(boundedRequestTimeout("5000"),5000);
+ assert.equal(boundedRequestTimeout("60000"),60000);
+ for(const value of ["4999","60001","0","1.5","abc"," 30000","30000ms","999999"])
+  assert.throws(()=>boundedRequestTimeout(value),/Invalid bounded request timeout/);
 });

@@ -67,3 +67,5 @@
   backup integrity monitoring, verified external-volume copy, opt-in low-data
   polling and configurable admission floors. Exact integrated CI, a real external
   destination, physical reboot and final gated promotion remain separate.
+
+- v0.1.8 adds a live account dashboard with visible-page-only 30-second refresh, session-epoch protection after logout, and a bounded 30-second default endurance request timeout. Focused dashboard/soak tests passed locally; the full local verify run was interrupted by the paired device becoming unresponsive, so GitHub CI is the authoritative full-suite gate.

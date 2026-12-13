@@ -1,6 +1,13 @@
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 const exec=promisify(execFile);
+export function boundedRequestTimeout(value){
+ if(value===undefined)return 30000;
+ if(typeof value!=="string"||!/\\d{1,5}$/.test(value))throw Error("Invalid bounded request timeout");
+ const ms=Number(value);
+ if(!Number.isSafeInteger(ms)||ms<5000||ms>60000)throw Error("Invalid bounded request timeout");
+ return ms;
+}
 const codes=new Set([
  "EAI_AGAIN","ENOTFOUND","ETIMEDOUT","ECONNREFUSED","ECONNRESET","EHOSTUNREACH","ENETUNREACH",
  "EPIPE","UND_ERR_CONNECT_TIMEOUT","UND_ERR_HEADERS_TIMEOUT","UND_ERR_BODY_TIMEOUT","UND_ERR_SOCKET",
