@@ -21,7 +21,7 @@ test("home is a focused installation view, with unique control IDs and hidden ac
  assert.ok(find("copyInstallUnix")&&find("copyInstallWindows"));
  assert.ok(find("copyReconnect")&&find("copyStart")&&find("copyPairPreview"));
  assert.ok(find("installAgent")&&find("linkAgent"));
- for(const id of ["pairBtn","agents","oauthConnections","deleteAccount","upgrade","meter","readinessBadge"])assert.ok(find(id));
+ for(const id of ["pairBtn","agents","oauthConnections","deleteAccount","upgrade","meter","readinessBadge","jobs","jobsStatus","refreshJobs"])assert.ok(find(id));
  new vm.Script(nodes.find(n=>n.tagName==="script").childNodes.map(n=>n.value||"").join(""));
 });
 test("menu and OS selection update the actual page visibility and keyboard state",()=>{

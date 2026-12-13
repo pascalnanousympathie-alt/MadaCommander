@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {gunzipSync} from "node:zlib";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
+import {fileURLToPath} from "node:url";
 import {privateDirectory,readPrivate,writePrivate,acquireLock,RuntimeBlocked} from "./agent-runtime.mjs";
 
 const NAME="mada-commander-agent",MAX=20*1024*1024;
@@ -20,8 +21,8 @@ function origin(base){
  if(u.protocol!=="https:"||u.origin!==base||u.username||u.password)throw new RuntimeBlocked("Updates require the paired HTTPS origin.");
  return u.origin;
 }
-async function bounded(url,max,fetchImpl){
- const response=await fetchImpl(url,{redirect:"error",credentials:"omit",signal:AbortSignal.timeout(20000)});
+async function bounded(url,max,fetchImpl,timeout=20000){
+ const response=await fetchImpl(url,{redirect:"error",credentials:"omit",signal:AbortSignal.timeout(timeout)});
  if(!response.ok||!response.body){await response.body?.cancel().catch(()=>{});throw new RuntimeBlocked("Release download unavailable.");}
  let size=0;const chunks=[];
  for await(const c of response.body){size+=c.length;if(size>max)throw new RuntimeBlocked("Release download exceeds its limit.");chunks.push(Buffer.from(c));}
@@ -85,7 +86,8 @@ export async function stageRelease(dir,base,{fetchImpl=fetch}={}){
    if(c.manifest.sha256!==m.sha256)throw new RuntimeBlocked("Published version digest changed; refusing replacement.");
    return c.manifest;
   }
-  const bytes=await bounded(origin(base)+"/downloads/"+m.filename,m.bytes,fetchImpl);
+  // Mobile connections may need more than 20s for the bounded 20 MiB archive.
+  const bytes=await bounded(origin(base)+"/downloads/"+m.filename,m.bytes,fetchImpl,180000);
   verifyArchive(bytes,m);
   const file=path.join(d,m.filename);
   try{await fs.writeFile(file,bytes,{flag:"wx",mode:0o600});}
@@ -108,6 +110,40 @@ function compare(a,b){
  const x=a.split(".").map(Number),y=b.split(".").map(Number);
  for(let i=0;i<3;i++)if(x[i]!==y[i])return Math.sign(x[i]-y[i]);return 0;
 }
+// Uses the same cached release digest and caller-held update locks. This is
+// separate from npm, which can reify thousands of files on slow Termux storage.
+// Prepare and verify before moving the old installation; retain that directory.
+export async function installTermuxArchive({release,expected,python,run=promisify(execFile)}){
+ const m=releaseManifest(release.manifest);
+ verifyArchive(await readArchive(release.file,MAX),m);
+ const parent=path.dirname(expected);
+ if(await fs.realpath(expected)!==expected)throw new RuntimeBlocked("Installed package path is not a regular directory.");
+ const dir=await fs.mkdtemp(path.join(parent,".mada-release-"));
+ await fs.chmod(dir,0o700);
+ const staged=path.join(dir,"package"),prior=path.join(dir,"previous"),failed=path.join(dir,"failed");
+ let preserved=false;
+ const verify=async root=>{
+  const {stdout}=await run(process.execPath,[path.join(root,"agent.mjs"),"version"],{cwd:root,timeout:60000,maxBuffer:16384});
+  if(stdout.trim()!==m.version)throw new RuntimeBlocked("Offline package CLI verification failed.");
+ };
+ try{
+  const unpack=fileURLToPath(new URL("./agent-unpack.py",import.meta.url));
+  // -I prevents user Python startup/module path injection; no optimized assertions.
+  await run(python,["-I",unpack,release.file,m.sha256,String(m.bytes),m.version,dir],{cwd:dir,timeout:240000,maxBuffer:16384});
+  await verify(staged);
+  await fs.rename(expected,prior);preserved=true;
+  try{await fs.rename(staged,expected);await verify(expected);}
+  catch(error){
+   if(await fs.lstat(expected).catch(e=>e.code==="ENOENT"?null:Promise.reject(e)))await fs.rename(expected,failed);
+   await fs.rename(prior,expected);preserved=false;
+   throw error;
+  }
+ }catch(error){
+  if(!preserved)await fs.rm(dir,{recursive:true,force:true}).catch(()=>{});
+  throw new RuntimeBlocked(preserved?"Offline installation could not be verified. Preserve the prior directory for recovery.":"Offline installation rejected; previous directory preserved.");
+ }
+ return {retainedPrevious:true};
+}
 export async function installRelease({dir,base,version,action,confirmed=false,installedDir,current,home=os.homedir(),platform=process.platform,localAppData=process.env.LOCALAPPDATA,install}){
  if(!confirmed||!["apply","rollback"].includes(action))throw new RuntimeBlocked("Explicit --confirm required.");
  if(!semver(current)||!semver(version)||(action==="apply"?compare(version,current)<=0:compare(version,current)>=0))throw new RuntimeBlocked("Release direction or version invalid.");
@@ -124,13 +160,21 @@ export async function installRelease({dir,base,version,action,confirmed=false,in
    try{
     if(await readPrivate(path.join(dir,"job-journal.json")))throw new RuntimeBlocked("Reconcile the pending job before changing releases.");
     const before=await cachedRelease(dir,base,current),target=await cachedRelease(dir,base,version);
+    const termux=platform==="android"||(platform==="linux"&&process.env.PREFIX==="/data/data/com.termux/files/usr");
+    const python=termux?path.join(process.env.PREFIX||"/data/data/com.termux/files/usr","bin","python"):null;
+    const canUnpack=python&&await fs.access(python).then(()=>true,()=>false);
     const runner=install|| (async(file)=>{
+     if(canUnpack){
+      const release=file===target.file?target:file===before.file?before:null;
+      if(!release)throw new RuntimeBlocked("Unrecognized cached release.");
+      return installTermuxArchive({release,expected,python});
+     }
      const args=["install","--global","--prefix",prefix,"--offline","--ignore-scripts","--no-audit","--no-fund",file];
      const run=promisify(execFile);
      if(platform==="win32"){
       const cli=path.join(path.dirname(process.execPath),"node_modules","npm","bin","npm-cli.js");
       await fs.access(cli);await run(process.execPath,[cli,...args],{cwd:home,timeout:120000,windowsHide:true});
-     }else await run("npm",args,{cwd:home,timeout:120000});
+     }else await run("npm",args,{cwd:home,timeout:termux?360000:120000});
     });
     const verify=async(v)=>{
      const p=JSON.parse(await fs.readFile(path.join(expected,"package.json"),"utf8"));

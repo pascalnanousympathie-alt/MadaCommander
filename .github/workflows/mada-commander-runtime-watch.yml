@@ -2,6 +2,8 @@ name: Mada Commander production runtime watch
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "23 */4 * * *"
   pull_request:
     paths:
       - ".github/workflows/mada-commander-runtime-watch.yml"

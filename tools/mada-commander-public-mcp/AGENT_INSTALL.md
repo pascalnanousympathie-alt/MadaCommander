@@ -120,3 +120,10 @@ not system-wide resource enforcement.
 
 ## v0.1.4 prelaunch verification
 The startup XML text serializer emits valid XML 1.0 character references and rejects forbidden Unicode values; it does not use a manual chain of replacements. The release CI builds the pinned v0.1.3 candidate and the current release, installs real bundled tarballs in an isolated per-user prefix, then runs the installed CLI to upgrade and roll back. It verifies all 190 tool schemas and the exact unchanged fixture pairing bytes. Native login/reboot, live OAuth and provider/payment activation remain independent gates. No automatic OS startup registration occurs in these tests.
+
+## Slow-network Termux candidate
+
+v0.1.6 extends the bounded archive download deadline and supports a verified offline
+package swap using local Python on Termux. The previous directory and verified cached
+archives remain available for rollback. Review PRIVATE_OPERATIONS.md for the runtime
+checks and the limitations of reboot/restore tests.

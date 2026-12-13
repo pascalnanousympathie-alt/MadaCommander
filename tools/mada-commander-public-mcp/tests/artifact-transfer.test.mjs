@@ -52,7 +52,15 @@ test("binary upload and download require opt-in, exact offsets and owner isolati
  while(offset<b.length){
   const chunk=b.subarray(offset,offset+32768);
   const r=await call("binary_upload_append",{transferId:s.transferId,offset,base64:chunk.toString("base64")});
-  offset+=chunk.length;assert.equal(r.nextOffset,offset);
+  const previousOffset=offset;offset+=chunk.length;assert.equal(r.nextOffset,offset);
+  if(previousOffset===0){
+   // Lost completion response: resend exact bytes; offset and file length must not advance.
+   const replay=await call("binary_upload_append",{transferId:s.transferId,offset:0,base64:chunk.toString("base64")});
+   assert.equal(replay.nextOffset,offset);
+   const conflict=Buffer.from(chunk);conflict[0]^=255;
+   await assert.rejects(()=>call("binary_upload_append",{transferId:s.transferId,offset:0,base64:conflict.toString("base64")}),/offset/);
+   assert.equal((await call("binary_upload_status",{transferId:s.transferId})).nextOffset,offset);
+  }
  }
  assert.equal((await call("binary_upload_status",{transferId:s.transferId})).nextOffset,b.length);
  const saved=await call("binary_upload_finish",{transferId:s.transferId});
