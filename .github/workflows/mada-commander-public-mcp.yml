@@ -101,6 +101,29 @@ jobs:
           MADA_PUBLIC_BASE_URL: https://mada-commander-public-mcp.vercel.app
         run: npm run smoke:production -- --expect-ready
 
+
+  backup-regression:
+    name: Synthetic encrypted backup and restore regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: tools/mada-commander-public-mcp
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Prepare local PostgreSQL and encryption tools
+        run: |
+          if [ ! -x /usr/lib/postgresql/16/bin/initdb ] || ! command -v gpg >/dev/null || ! command -v openssl >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends postgresql-16 postgresql-client-16 gnupg openssl
+          fi
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+      - name: Verify TLS read-only backup, encrypted restore and fail-closed inventory
+        run: |
+          bash -n scripts/test-backup-rls.sh scripts/backup-postgres.sh
+          bash scripts/test-backup-rls.sh
+
   desktop-release:
     name: Native package lifecycle (${{ matrix.os }})
     strategy:
