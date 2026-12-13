@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Mada Commander — Your workspace, your control</title>
+<style>
+:root{color-scheme:dark;font:16px/1.55 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--bg:#000;--panel:#101010;--line:#292929;--text:#fff;--muted:#b4b4b4;--orange:#ff7900;--green:#b3f6cd;--red:#ffb4ba}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text)}button,input{font:inherit}button,a{touch-action:manipulation}button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--orange);outline-offset:3px}[hidden],.hidden{display:none!important}
+.shell{max-width:1100px;margin:auto;padding:0 28px}.top{border-bottom:1px solid var(--line)}.topbar{min-height:76px;display:flex;align-items:center;justify-content:space-between;gap:20px}.brand{display:flex;align-items:center;gap:12px;color:#fff;text-decoration:none;font-weight:750;letter-spacing:-.5px}.logo{width:40px;height:40px;border:1px solid #393939;border-radius:11px;background:#111}.brandword{font-size:18px}.dot{color:var(--orange)}.top-actions{display:flex;gap:12px;align-items:center}.nav{display:flex;gap:8px;flex-wrap:wrap;padding:0 0 16px}.nav button{background:#111;color:#ddd;border:1px solid var(--line);border-radius:8px;padding:9px 14px;cursor:pointer}.nav button[aria-current="page"]{color:#000;background:var(--orange);border-color:var(--orange);font-weight:700}
+main{max-width:900px;margin:auto;padding:56px 28px 72px;min-height:calc(100vh - 145px)}h1{font-size:clamp(32px,5vw,52px);line-height:1.06;letter-spacing:-1.6px;margin:0 0 12px}h2{font-size:20px;margin:0 0 10px}h3{font-size:15px;margin:12px 0}p{color:var(--muted);margin:8px 0}a{color:#fff;text-underline-offset:4px}.kicker{font-size:12px;letter-spacing:1.8px;color:var(--orange);font-weight:800;text-transform:uppercase;margin-bottom:12px}.home{max-width:790px;margin:auto}.home-head{margin-bottom:28px}.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(245px,1fr));gap:14px;margin:14px 0}.btn{border:1px solid #454545;border-radius:9px;background:#191919;color:#fff;font-weight:650;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;padding:11px 16px;font-size:14px}.btn.primary{background:var(--orange);color:#080808;border-color:var(--orange)}.btn.danger{border-color:#704046;color:var(--red)}.btn.disabled{opacity:.45;cursor:not-allowed;pointer-events:none}button:disabled{opacity:.48;cursor:not-allowed}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.status,.label{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.ok{color:var(--green)}.warn{color:#ffac62}.err{color:var(--red)}.pill{display:inline-flex;align-items:center;border:1px solid #444;padding:5px 9px;border-radius:999px;font-size:11px;letter-spacing:.2px}.install{padding:0;overflow:hidden}.terminal-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid var(--line)}.os{display:flex;gap:5px;flex-wrap:wrap}.os button{padding:7px 11px;background:transparent;border:1px solid transparent;border-radius:7px;color:var(--muted);cursor:pointer;font-size:13px}.os button[aria-pressed="true"]{border-color:#494949;background:#202020;color:#fff}.terminal{padding:20px}.code{background:#080808;border:1px solid #303030;border-radius:10px;padding:15px;font:13px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text;color:#f4f4f4}.command-row{display:flex;justify-content:flex-end;margin-top:12px}.meta{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}details{margin-top:14px;color:var(--muted)}summary{cursor:pointer;color:#ddd;font-size:13px}input,select{background:#111;color:#fff;border:1px solid #444;border-radius:9px;padding:10px;max-width:100%}.agent{border:1px solid #333;padding:12px;border-radius:10px;margin-top:9px}.price{font-size:36px;letter-spacing:-1px;font-weight:750}.price small{font-size:14px;letter-spacing:0;color:var(--muted)}.plans .card:last-child{border-color:var(--orange)}.page-title{margin-bottom:24px}.foot{font-size:12px;color:var(--muted);line-height:1.7}.footer{border-top:1px solid var(--line);padding:20px 0}.footer .shell{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.footer a{font-size:12px}.stack>*+*{margin-top:14px}ul{padding-left:20px;color:var(--muted)}
+@media(max-width:600px){.shell{padding:0 16px}.topbar{min-height:64px;gap:8px}.brandword{font-size:16px}.logo{width:35px;height:35px}.top-actions .pill{display:none}main{padding:32px 16px 44px;min-height:calc(100vh - 135px)}.home-head{margin-bottom:20px}.terminal-head,.terminal,.meta{padding:14px}.command-row .btn{width:100%}.nav{display:grid;grid-template-columns:1fr 1fr}.nav button{text-align:left}.grid{grid-template-columns:1fr}.card{padding:16px}.install{padding:0}.code{font-size:12px}h1{letter-spacing:-.8px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style></head>
+<body>
+<header class="top"><div class="shell"><div class="topbar"><a class="brand" href="#home" aria-label="Mada Commander home"><svg class="logo" viewBox="0 0 256 256" aria-label="Mada Commander" role="img"><path fill="white" d="M35 167V84L43 75H61L101 118L140 75H158L166 84V167L158 176H139V114L101 157L62 114V176H43ZM173 158H214L219 163V170L213 176H173Z"/></svg><span class="brandword">Mada<span class="dot">.</span>Commander</span></a><div class="top-actions"><span class="pill warn" id="heroStatusBadge">CONFIGURATION REQUIRED</span><button type="button" class="btn" id="menuToggle" aria-expanded="false" aria-controls="mainMenu">Menu <span aria-hidden="true">☰</span></button></div></div><nav class="nav" id="mainMenu" aria-label="Main menu" hidden><button type="button" data-view="home" aria-current="page">Home</button><button type="button" data-view="connect">Connect</button><button type="button" data-view="devices">My devices</button><button type="button" data-view="plans">Plans &amp; payment</button><button type="button" data-view="help">Help &amp; status</button></nav></div></header>
+<main>
+<section data-page="home" id="home" class="home">
+<div class="home-head"><div class="kicker">Mada Commander Agent</div><h1>Install. Connect. Work.</h1><p>One terminal agent. 190 MCP tools.</p></div>
+<section class="card install" id="installAgent">
+<div class="terminal-head"><strong>01 · Install once</strong><div class="os" role="group" aria-label="Operating system"><button type="button" id="osUnix" aria-pressed="true" aria-controls="unixPanel">Linux / macOS / Termux</button><button type="button" id="osWindows" aria-pressed="false" aria-controls="windowsPanel">Windows</button></div><span class="label">Node.js 20+</span></div>
+<div class="terminal"><p id="releaseStatus" class="status" aria-live="polite">Checking the published agent package...</p><div id="releaseCommands" class="hidden"><div id="unixPanel"><div class="code" id="installUnix"></div><div class="command-row"><button class="btn primary" type="button" id="copyInstallUnix">Copy install command</button></div></div><div id="windowsPanel" hidden><div class="code" id="installWindows"></div><div class="command-row"><button class="btn primary" type="button" id="copyInstallWindows">Copy install command</button></div></div><details><summary>Download &amp; checksum</summary><p class="row"><a id="agentDownload" download>Download package</a><a id="agentHash">SHA-256 checksum</a></p><p class="status" id="agentDigest"></p></details></div></div>
+<div class="meta"><span>Install once per device · repeat only for updates</span></div>
+</section>
+<section class="card install" id="linkAgent" style="margin-top:16px">
+<div class="terminal-head"><strong>02 · Link &amp; reconnect</strong><span class="label">Already installed</span></div>
+<div class="terminal"><p class="status">Pair once. This command starts the supervised agent and reconnects automatically when internet access returns.</p><div class="code" id="reconnectCommand"></div><div class="command-row"><button class="btn primary" type="button" id="copyReconnect">Copy connection command</button></div></div>
+<div class="meta"><span>Auto-reconnect while running · no reinstall</span><button class="btn" type="button" data-view="connect">First-time pairing</button></div>
+</section>
+</section>
+<section data-page="connect" id="connect" hidden><div class="page-title"><div class="kicker">Setup</div><h1>Connect your agent</h1></div><section class="card"><div class="row"><a class="btn primary disabled" id="login" href="#readiness" aria-disabled="true" tabindex="-1">Sign-in disabled until setup is complete</a><button class="btn hidden" id="logout" type="button">Sign out</button><span class="status warn" id="sessionStatus">Sign-in is disabled until setup is complete.</span></div></section><div class="grid">
+<section class="card"><h2>First-time pairing</h2><p>Already installed? Sign in, create a one-time code and run the pairing command. Pairing does not install the agent. Never share the code.</p><div class="code" id="pairPreview"></div><button class="btn" type="button" id="copyPairPreview">Copy pairing command</button><div class="row"><button class="btn primary" id="pairBtn" disabled>Create pairing code</button></div><div id="pairBlock" class="hidden"><p class="warn">This code expires shortly and can be used once.</p><div class="code" id="pairCode"></div><div class="row"><button class="btn" id="copyPair">Copy code</button></div><p>In the terminal where you installed the agent, run the command and paste your one-time code into the hidden prompt:</p><div class="code" id="pairCommand"></div><div class="row"><button class="btn" id="copyCommand">Copy command</button></div></div></section>
+<section class="card"><h2>2. Register a project locally</h2><p>The local agent holds your project path. The cloud sees only your alias, label, branch and short commit hash.</p><div class="code" id="projectCommand"></div><button class="btn" type="button" id="copyProjectCommand">Copy project command</button><p>Replace the alias, label and path for a project you own or administer. This is required only for new projects.</p></section>
+<section class="card"><h2>3. Start the local agent</h2><p>Keep the agent running while you want the MCP to access your registered project. It polls the service outbound and accepts jobs from your authorized connections.</p><div class="code" id="startCommand"></div><button class="btn primary" type="button" id="copyStart">Copy connection command</button><p>The agent automatically retries after a network outage and resumes using its saved pairing. Keep the process running; stopping it or shutting down the device requires starting it again. Revocation stops reconnection. Stop with Ctrl+C.</p></section>
+</div></section>
+<section data-page="devices" id="devices" hidden class="stack"><div class="page-title"><div class="kicker">Account</div><h1>My devices</h1></div><section class="card"><div class="row" style="justify-content:space-between"><h2>Your paired agents</h2><button class="btn" id="refreshAgents" disabled>Refresh</button></div><p id="agentsStatus">Sign in to view or revoke your own agents.</p><div id="agents"></div></section>
+<section class="card" id="oauthConnectionsCard" style="margin-top:14px">
+<div class="row" style="justify-content:space-between"><h2>Connected applications</h2><button class="btn" id="refreshConnections" disabled>Refresh</button></div>
+<p>Your ChatGPT authorization stays active until you revoke it here. Access tokens remain short-lived and refresh automatically; you should not need to approve the connection again just because time passed.</p>
+<p id="connectionsStatus">Sign in to view your authorized applications.</p><div id="oauthConnections"></div>
+</section><section class="card" id="accountControls" style="margin-top:14px"><h2>Account and privacy</h2><p>You can sign out or permanently delete your Mada Commander public-service account. Account deletion revokes agents and removes the public-service account records and jobs; it does not delete the local project files on your device.</p><button class="btn danger hidden" id="deleteAccount" type="button">Delete my account and public-service data</button></section></section>
+<section data-page="plans" id="plans" hidden class="stack"><div class="page-title"><div class="kicker">Subscription</div><h1>Plans &amp; payment</h1></div><section class="grid plans" aria-label="Monthly plans">
+<article class="card"><h2>Free</h2><div class="price">10,000 <small>requests / month</small></div><p>Per account across paired devices. Resets on the first day of each month at 00:00 UTC.</p></article>
+<article class="card"><h2>Pro</h2><div class="price">$10 <small>USD / month</small></div><p>Unlimited monthly requests. Security checks, rate limits and per-operation limits still apply.</p><div id="papiOptions" class="hidden"><label for="papiProvider" class="label">Sandbox payment method</label><select id="papiProvider"><option value="MVOLA">MVola</option><option value="ORANGE_MONEY">Orange Money</option><option value="AIRTEL_MONEY">Airtel Money</option><option value="BRED">BRED</option></select><p class="status" id="papiAmount"></p></div><button type="button" class="btn primary hidden" id="upgrade">Try test checkout</button><span class="status" id="billingNotice">Payment not activated. Sandbox only.</span></article>
+</section><section id="meter" class="card hidden" aria-live="polite"><h2>My usage</h2><div id="usage"></div><p class="status">Job polling, usage, history, help and cleanup are free. All other authenticated calls count once admitted, including failed operations.</p><button class="btn" id="refreshUsage">Refresh usage</button></section></section>
+<section data-page="help" id="help" hidden class="stack"><div class="page-title"><div class="kicker">Support</div><h1>Help &amp; status</h1></div><section class="card" id="readiness" aria-live="polite" style="margin-top:14px">
+<div class="row" style="justify-content:space-between"><h2>Live service status</h2><span class="pill warn" id="readinessBadge">NOT READY</span></div>
+<p id="readinessSummary">Protected operations remain disabled until secure setup is complete.</p>
+<div class="status" id="readinessDetails">The service has not passed its readiness check. No credentials or private account data are shown here.</div>
+</section><section class="card"><h2>Installation help</h2><p>Node.js 20+ and npm are required. Node.js 22 or 24 is recommended for browser support. Install using your own user account, not as administrator or root. Run <strong>mada-commander doctor</strong> to inspect optional dependencies and <strong>mada-commander tools</strong> to inspect the catalogue.</p><p>Installation does not grant account access or start a background service. Pair your own account, register a project and start the agent in the foreground.</p></section><section class="card" style="margin-top:14px"><h2>Public service boundary</h2><ul><li>Only projects registered on your local agent are visible to your account.</li><li>Public diagnostics are restricted to Git status, toolchain versions, and basic project inventory.</li><li>Shell commands run with device permissions and may modify or delete files outside registered folders. Never send secrets as inputs.</li><li>Access tokens are revocable; local agent tokens are kept in an owner-only configuration file.</li></ul></section><footer class="foot">Mada Commander is an early-stage service. Workspace and Opera tools require Google sign-in and a locally paired agent. OpenAI app-listing/domain verification is a separate step and is not yet complete. Review <a href="/privacy.html">Privacy</a>, <a href="/terms.html">Terms</a>, and <a href="/support.html">Support</a>. Never send access tokens, pairing codes, or private logs to support.</footer></section>
+</main>
+<footer class="footer"><div class="shell"><span class="label">© Mada Commander</span><div class="row" style="margin:0"><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><a href="/support.html">Support</a></div></div></footer>
+<script>
+const $=id=>document.getElementById(id);
+const pages=[...document.querySelectorAll("[data-page]")];
+const viewButtons=[...document.querySelectorAll("button[data-view]")];
+const menu=$("mainMenu"),menuToggle=$("menuToggle");
+function setMenu(open){menu.hidden=!open;menuToggle.setAttribute("aria-expanded",String(open));}
+function showView(name){
+ const selected=pages.some(p=>p.dataset.page===name)?name:"home";
+ for(const p of pages)p.hidden=p.dataset.page!==selected;
+ for(const b of viewButtons){if(b.dataset.view===selected)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");}
+ setMenu(false);
+}
+function currentView(){const fragment=location.hash.slice(1);if(fragment==="readiness")return "help";return fragment||((new URLSearchParams(location.search).has("billing")||new URLSearchParams(location.search).has("payment"))?"plans":"home");}
+menuToggle.onclick=()=>setMenu(menu.hidden);
+for(const b of viewButtons)b.onclick=()=>{location.hash=b.dataset.view;showView(b.dataset.view);};
+window.addEventListener("hashchange",()=>showView(currentView()));
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menu.hidden){setMenu(false);menuToggle.focus();}});
+let selectedWindows=false;
+// Use the absolute per-user launcher so a fresh terminal needs no PATH
+// export, PowerShell alias or npm invocation to reconnect.
+function launchCommand(action,windows){
+ const launcher=windows?'& "$env:LOCALAPPDATA\\MadaCommander\\mada-commander.cmd"':'"$HOME/.local/bin/mada-commander"';
+ if(action==="run")return launcher+" connect";
+ if(action==="pair")return launcher+' pair "'+location.origin+'"';
+ if(action==="project-add")return launcher+(windows?' project-add myproject "My project" "C:\\path\\to\\project"':' project-add myproject "My project" "/absolute/path/to/project"');
+ throw Error("Invalid launcher action");
+}
+function showOS(windows){
+ selectedWindows=windows;
+ $("unixPanel").hidden=windows;$("windowsPanel").hidden=!windows;
+ $("osUnix").setAttribute("aria-pressed",String(!windows));$("osWindows").setAttribute("aria-pressed",String(windows));
+ $("reconnectCommand").textContent=launchCommand("run",windows);
+ $("startCommand").textContent=launchCommand("run",windows);
+ $("pairPreview").textContent=launchCommand("pair",windows);
+ $("pairCommand").textContent=launchCommand("pair",windows);
+ $("projectCommand").textContent=launchCommand("project-add",windows);
+}
+$("osUnix").onclick=()=>showOS(false);
+$("osWindows").onclick=()=>showOS(true);
+showOS(false);
+showView(currentView());
+let signedIn=false;
+let serviceReady=false;
+async function loadAgentRelease(){
+ const releaseStatus=$("releaseStatus");
+ try{
+  const response=await fetch("/downloads/agent-release.json",{cache:"no-store"});
+  if(!response.ok)throw new Error("Package unavailable");
+  const m=await response.json();
+  if(m.name!=="mada-commander-agent"||!/^\d+\.\d+\.\d+$/.test(m.version)||m.filename!==m.name+"-"+m.version+".tgz"||m.catalogueCount!==190||!/^([a-f0-9]{64})$/.test(m.sha256)||!Number.isSafeInteger(m.bytes)||m.bytes<=0)throw new Error("Invalid package metadata");
+  const url=location.origin+"/downloads/"+m.filename;
+  const head=await fetch(url,{method:"HEAD",cache:"no-store"});
+  if(!head.ok)throw new Error("Package unavailable");
+  $("installUnix").textContent='npm install --global --prefix "$HOME/.local" --ignore-scripts "'+url+'"\nexport PATH="$HOME/.local/bin:$PATH"\nmada-commander doctor';
+  $("installWindows").textContent='npm.cmd install --global --prefix "$env:LOCALAPPDATA\\MadaCommander" --ignore-scripts "'+url+'"\n$env:Path = "$env:LOCALAPPDATA\\MadaCommander;$env:Path"\nSet-Alias mada-commander "$env:LOCALAPPDATA\\MadaCommander\\mada-commander.cmd"\nmada-commander doctor';
+  $("agentDownload").href=url;
+  $("agentHash").href=url+".sha256";
+  $("agentDigest").textContent="SHA-256: "+m.sha256;
+  $("releaseCommands").classList.remove("hidden");
+  releaseStatus.textContent="Agent "+m.version+" | "+m.catalogueCount+" tool definitions | "+Math.round(m.bytes/1024)+" KiB (bundled JavaScript dependencies)";
+  releaseStatus.className="status ok";
+ }catch{releaseStatus.textContent="The agent download is not available yet. Do not use a different installer.";releaseStatus.className="status warn";}
+}
+for(const [button,field] of [["copyInstallUnix","installUnix"],["copyInstallWindows","installWindows"],["copyReconnect","reconnectCommand"],["copyStart","startCommand"],["copyPairPreview","pairPreview"],["copyProjectCommand","projectCommand"]]){
+ $(button).onclick=async()=>{try{await navigator.clipboard.writeText($(field).textContent);$(button).textContent="Copied";}catch{$(button).textContent="Select and copy the command manually";}};
+}
+loadAgentRelease();
+function setLoginAvailability(ready){
+ const login=$("login");
+ login.classList.toggle("disabled",!ready);
+ login.setAttribute("aria-disabled",String(!ready));
+ login.tabIndex=ready?0:-1;
+ login.href=ready?"/oauth/google/start?purpose=dashboard":"#readiness";
+ if(!signedIn)login.textContent=ready?"Sign in with Google":"Sign-in disabled until setup is complete";
+}
+async function api(url,method="GET",body){
+ const response=await fetch(url,{method,credentials:"same-origin",headers:body===undefined?{}:{"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+ const data=await response.json().catch(()=>({}));
+ if(!response.ok)throw new Error(data.error_description||data.error||("HTTP "+response.status));
+ return data;
+}
+let papiConfigured=false;
+async function loadPlan(action){
+ $("upgrade").disabled=true;
+ try{
+  const d=action?await api("/api/plan","POST",{action,...(papiConfigured&&action==="checkout"?{provider:$("papiProvider").value}:{})}):await api("/api/plan");
+  if(d.url){
+   const u=new URL(d.url);
+   const allowed=d.papi?["https://payment-form.papi.mg","https://pay.papi.mg","https://link.papi.mg"].includes(u.origin)&&!u.username&&!u.password&&!u.search&&!u.hash:u.origin==="https://checkout.stripe.com";
+   if(!allowed)throw Error("Invalid checkout URL");
+   location.assign(u.href);return;
+  }
+  $("usage").textContent=d.plan+" · "+d.month+" UTC · "+d.used.toLocaleString("en-US")+" requests · "+(d.remaining===null?"Unlimited":d.remaining.toLocaleString("en-US")+" remaining");
+  papiConfigured=Boolean(d.papi);
+  $("papiOptions").classList.toggle("hidden",!papiConfigured||d.plan==="Pro");
+  $("papiAmount").textContent=papiConfigured?d.papi.amountMGA.toLocaleString("en-US")+" MGA · one-month sandbox pass (not automatic renewal)":"";
+  $("upgrade").classList.toggle("hidden",!(d.testBilling||papiConfigured)||d.plan==="Pro");
+  $("upgrade").textContent=papiConfigured?"Pay with Papi (sandbox)":"Try test checkout";
+  $("billingNotice").textContent=papiConfigured?(d.status==="confirming"?"Awaiting signed confirmation. No live charge.":d.status==="blocked"||d.status==="creating"?"Payment requires reconciliation. Do not retry with another method.":"Papi sandbox only. No real charges."):d.testBilling?"Stripe test mode. No real charges.":"Payment not activated. Sandbox only.";
+  $("refreshUsage").onclick=()=>loadPlan(d.testBilling||papiConfigured?"refresh":null);
+ }catch{$("usage").textContent="Plan unavailable. Refresh to retry.";}
+ finally{$("upgrade").disabled=false;}
+}
+$("upgrade").onclick=()=>loadPlan("checkout");
+$("refreshUsage").onclick=()=>loadPlan();
+async function refreshSession(){
+ try{
+  const d=await api("/api/auth/session");
+  signedIn=Boolean(d.authenticated);
+  $("sessionStatus").textContent=signedIn?("Signed in as "+d.email):"Not signed in";
+  $("sessionStatus").className="status "+(signedIn?"ok":"");
+  setLoginAvailability(serviceReady);
+  $("login").classList.toggle("hidden",signedIn);
+  $("logout").classList.toggle("hidden",!signedIn);
+  $("deleteAccount").classList.toggle("hidden",!signedIn);
+  $("pairBtn").disabled=!signedIn;
+  $("refreshAgents").disabled=!signedIn;
+  $("meter").classList.toggle("hidden",!signedIn);
+  $("upgrade").classList.add("hidden");
+  if(signedIn){
+   const returned=new URLSearchParams(location.search).get("billing")==="return"||new URLSearchParams(location.search).get("payment")==="papi-success";
+   await loadPlan(returned?"refresh":null);
+   await refreshAgents();await refreshConnections();}
+  else{
+   $("agentsStatus").textContent="Sign in to view or revoke your own agents.";
+   $("refreshConnections").disabled=true;
+   $("papiOptions").classList.add("hidden");
+   papiConfigured=false;
+   $("connectionsStatus").textContent="Sign in to view your authorized applications.";
+   $("oauthConnections").replaceChildren();
+  }
+ }catch(e){
+  if(!serviceReady){$("sessionStatus").textContent="Sign-in will be available after secure setup is complete.";$("sessionStatus").className="status warn";}
+  else{$("sessionStatus").textContent=e.message;$("sessionStatus").className="status err";}
+ }
+}
+$("pairBtn").onclick=async()=>{
+ $("pairBtn").disabled=true;
+ try{
+  const d=await api("/api/agent/pair-code","POST",{});
+  $("pairCode").textContent=d.pairCode;
+  $("pairCommand").textContent=launchCommand("pair",selectedWindows);
+  $("pairBlock").classList.remove("hidden");
+ }catch(e){$("agentsStatus").textContent=e.message;$("agentsStatus").className="status err";}
+ finally{$("pairBtn").disabled=!signedIn;}
+};
+$("logout").onclick=async()=>{
+ try{await api("/api/auth/logout","POST",{});signedIn=false;$("pairBlock").classList.add("hidden");await refreshSession();}
+ catch(e){$("sessionStatus").textContent=e.message;$("sessionStatus").className="status err";}
+};
+$("deleteAccount").onclick=async()=>{
+ if(!confirm("Permanently delete your Mada Commander public-service account, agents, project aliases and diagnostic jobs? Your actual local project files are not deleted, but the paired agent token becomes invalid."))return;
+ $("deleteAccount").disabled=true;
+ try{
+  await api("/api/account/delete","POST",{confirm:"DELETE"});
+  $("pairBlock").classList.add("hidden");
+  await refreshSession();
+  $("sessionStatus").textContent="Account deleted. Remove the local agent config if you no longer use this service.";
+  $("sessionStatus").className="status ok";
+ }catch(e){$("sessionStatus").textContent=e.message;$("sessionStatus").className="status err";}
+ finally{$("deleteAccount").disabled=!signedIn;}
+};
+$("copyPair").onclick=()=>navigator.clipboard?.writeText($("pairCode").textContent);
+$("copyCommand").onclick=()=>navigator.clipboard?.writeText($("pairCommand").textContent);
+$("refreshAgents").onclick=refreshAgents;
+setInterval(()=>{if(signedIn&&!$("devices").hidden&&!document.hidden)void refreshAgents();},30000);
+async function refreshConnections(){
+ const refresh=$("refreshConnections");
+ refresh.disabled=true;
+ try{
+  const d=await api("/api/oauth/connections");
+  const connections=Array.isArray(d.connections)?d.connections:[];
+  $("connectionsStatus").textContent=connections.length
+   ?connections.length+" authorized application(s). These grants do not expire automatically."
+   :"No persistent application authorization yet.";
+  const container=$("oauthConnections");
+  container.replaceChildren();
+  for(const connection of connections){
+   const row=document.createElement("div");row.className="agent";
+   const title=document.createElement("strong");title.textContent=connection.displayName+" ";
+   const state=document.createElement("span");state.className="pill ok";state.textContent="Persistent";
+   const meta=document.createElement("div");meta.className="label";
+   meta.textContent="Automatic renewal · Last token issued: "+(connection.lastRenewedAt||"unknown")+" · active grant tokens: "+connection.activeTokenCount;
+   const revoke=document.createElement("button");revoke.className="btn danger";revoke.textContent="Revoke authorization";
+   revoke.onclick=async()=>{
+    if(!confirm("Revoke the persistent authorization for "+connection.displayName+"? ChatGPT will no longer be able to access Mada Commander until connected again."))return;
+    revoke.disabled=true;
+    try{await api("/api/oauth/connections/revoke","POST",{clientId:connection.clientId});await refreshConnections();}
+    catch(e){$("connectionsStatus").textContent=e.message;$("connectionsStatus").className="status err";revoke.disabled=false;}
+   };
+   row.append(title,state,meta,revoke);container.append(row);
+  }
+ }catch(e){
+  $("connectionsStatus").textContent=e.message;
+  $("connectionsStatus").className="status err";
+ }finally{refresh.disabled=!signedIn;}
+}
+$("refreshConnections").onclick=refreshConnections;
+let agentsRefreshing=false;
+async function refreshAgents(){
+ if(agentsRefreshing)return;
+ agentsRefreshing=true;
+ try{
+  const d=await api("/api/agent/list");
+  $("agentsStatus").textContent=d.agents.length?d.agents.length+" paired agent(s).":"No paired agent yet.";
+  $("agents").replaceChildren();
+  for(const agent of d.agents){
+   const row=document.createElement("div");row.className="agent";
+   const title=document.createElement("strong");title.textContent=agent.name+" ";
+   const state=document.createElement("span");state.className="pill";state.textContent=agent.connected?"Connected (recent heartbeat)":"Offline / may be reconnecting";state.className="pill "+(agent.connected?"ok":"warn");
+   const meta=document.createElement("div");meta.className="label";meta.textContent="Agent ID: "+agent.agentId+" · Last seen: "+(agent.lastSeenAt?new Date(agent.lastSeenAt).toLocaleString():"never");
+   const revoke=document.createElement("button");revoke.className="btn danger";revoke.textContent="Revoke";revoke.onclick=async()=>{
+    if(!confirm("Revoke this agent and cancel its queued jobs?"))return;
+    revoke.disabled=true;try{await api("/api/agent/revoke","POST",{agentId:agent.agentId});await refreshAgents();}catch(e){$("agentsStatus").textContent=e.message;revoke.disabled=false;}
+   };
+   row.append(title,state,meta,revoke);$("agents").append(row);
+  }
+ }catch(e){$("agentsStatus").textContent=e.message;$("agentsStatus").className="status err";}finally{agentsRefreshing=false;}
+}
+async function refreshReadiness(){
+ const badge=$("readinessBadge"),summary=$("readinessSummary"),details=$("readinessDetails"),heroBadge=$("heroStatusBadge");
+ try{
+  const response=await fetch("/api/health",{cache:"no-store"});
+  const d=await response.json().catch(()=>({}));
+  const checks=d.checks||{};
+  serviceReady=Boolean(response.ok&&d.ready);
+  setLoginAvailability(serviceReady);
+  const missing=[
+   ["databaseConfigured","Dedicated Postgres database"],
+   ["schemaReady","Database schema migration"],
+   ["googleOAuthConfigured","Google OAuth Web client credentials"],
+  ].filter(([key])=>!checks[key]).map(([,label])=>label);
+  if(serviceReady){
+   badge.textContent="READY";badge.className="pill ok";
+   heroBadge.textContent="READY";heroBadge.className="pill ok";
+   summary.textContent="The service is configured. Sign in and pair your own local agent to use diagnostics.";
+   details.textContent="Health check passed.";
+  }else{
+   badge.textContent="NOT READY";badge.className="pill warn";
+   heroBadge.textContent="CONFIGURATION REQUIRED";heroBadge.className="pill warn";
+   summary.textContent="The website is deployed, but protected MCP operations are disabled until secure setup is complete.";
+   details.textContent=missing.length?"Missing: "+missing.join(" · "):"The health check is unavailable; protected operations remain disabled.";
+  }
+ }catch(e){
+  serviceReady=false;setLoginAvailability(false);
+  badge.textContent="STATUS UNKNOWN";badge.className="pill warn";
+  heroBadge.textContent="STATUS UNKNOWN";heroBadge.className="pill warn";
+  summary.textContent="Could not reach the health endpoint.";
+  details.textContent="Retry after the connection is available.";
+ }
+}
+refreshReadiness();
+refreshSession();
+</script></body></html>
