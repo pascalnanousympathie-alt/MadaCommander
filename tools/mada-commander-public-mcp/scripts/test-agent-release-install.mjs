@@ -12,7 +12,7 @@ import {PUBLIC_TOOLS} from "../lib/tools.mjs";
 
 // Build an actual prior candidate, not a fake package or a mocked npm install.
 // The pinned commit must already be available locally (CI fetches only this SHA).
-const BASELINE="6dc98b01ff227755bebc1bddc9155b3ac7ddcd37";
+const BASELINE="aa7603c5283045502065cdb066f87c19ff0435b7";
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),".."),run=promisify(execFile);
 const scratch=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),"mada-real-release-")));
 const home=path.join(scratch,"home"),downloads=path.join(scratch,"downloads"),oldTree=path.join(scratch,"baseline");

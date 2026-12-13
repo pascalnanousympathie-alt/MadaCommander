@@ -2,12 +2,12 @@
 
 ## Project mapping
 
-- GitHub repository: `pascalnanousympathie-alt/LudoMada`
-- Vercel project intended for Git-backed deployment: `mada-commander-public-mcp-auto`
+- GitHub repository: `pascalnanousympathie-alt/MadaCommander` (independent source)
+- Existing canonical Vercel project: `mada-commander-public-mcp` (preserve existing domain, database, OAuth and encrypted environment settings; Git cutover pending)
 - Root directory: `tools/mada-commander-public-mcp`
 - Production branch: `main`
 
-The Git-backed project was created from the Vercel GitHub integration and can be built from a Git reference. Validate on a fresh pull request and then on a merge to `main` that the Vercel Git integration automatically creates a deployment. A manual API deployment alone is not proof that the push webhook is active.
+Do not assume Git cutover has completed. Confirm Vercel GitHub App access to the independent repository, then stage the exact reviewed commit without moving the production alias. Preserve the existing production deployment and rollback target. Validate a new preview, the Git integration, readiness, OAuth and tenant isolation before production promotion. The CI workflow runs on pull requests or manually; canonical smoke is an explicit manual option. The canary is manual during migration to avoid duplicate monitoring and private Actions quota use.
 
 ## Production safety gate
 

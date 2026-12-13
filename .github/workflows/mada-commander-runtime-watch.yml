@@ -1,8 +1,6 @@
 name: Mada Commander production runtime watch
 
 on:
-  schedule:
-    - cron: "*/15 * * * *"
   workflow_dispatch:
   pull_request:
     paths:
@@ -23,15 +21,13 @@ jobs:
     steps:
       - name: Check production health, MCP protocol, tool catalog and OAuth start
         env:
-          MADA_BASES: "https://mada-commander-public-mcp.vercel.app,https://mada-commander-public-mcp-auto.vercel.app"
+          MADA_BASES: "https://mada-commander-public-mcp.vercel.app"
         run: |
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
 
           const targets = [
-            { base: "https://mada-commander-public-mcp.vercel.app", ready: true },
-            // The Git-linked auto project is intentionally fail-closed; it has no production DB/OAuth secrets.
-            { base: "https://mada-commander-public-mcp-auto.vercel.app", ready: false }
+            { base: "https://mada-commander-public-mcp.vercel.app", ready: true }
           ];
           const expectedTools = [
             "mada_agent_status", "mada_list_projects", "mada_run_diagnostics", "mada_job_status",
