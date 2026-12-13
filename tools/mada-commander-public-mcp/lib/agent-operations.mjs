@@ -219,16 +219,37 @@ export async function runShellCommand(project, commandInput, cwdInput = ".", tim
   };
 }
 
+function operaError(code, message) {
+  return Object.assign(new Error(message), { code });
+}
+
 function operaCdpPort() {
   const port = Number(process.env.MADA_OPERA_CDP_PORT || 9223);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Mada Commander Opera CDP port is invalid.");
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw operaError("OPERA_CONFIG", "Mada Commander Opera CDP port is invalid.");
   return port;
 }
 
 async function operaFetchJson(route) {
-  const response = await fetch("http://127.0.0.1:" + operaCdpPort() + route, { signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw new Error("Opera debugging endpoint returned HTTP " + response.status + ".");
-  return response.json();
+  const port = operaCdpPort();
+  let response;
+  try {
+    response = await fetch("http://127.0.0.1:" + port + route, { redirect: "manual", signal: AbortSignal.timeout(10000) });
+  } catch (error) {
+    if (error?.name === "TimeoutError" || error?.name === "AbortError") {
+      throw operaError("OPERA_TIMEOUT", "Opera local debugging endpoint did not respond.");
+    }
+    throw operaError("OPERA_UNAVAILABLE", "Opera local debugging endpoint is unreachable.");
+  }
+  if (response.status >= 300 && response.status < 400) throw operaError("OPERA_REDIRECT", "Opera local debugging endpoint redirected; request refused.");
+  if (!response.ok) throw operaError("OPERA_HTTP", "Opera local debugging endpoint returned an HTTP error.");
+  let value;
+  try { value = await response.json(); }
+  catch { throw operaError("OPERA_PROTOCOL", "Opera local debugging endpoint did not return valid JSON."); }
+  if (route === "/json/list" && !Array.isArray(value) ||
+      route === "/json/version" && (!value || typeof value.Browser !== "string" || !value.Browser.trim())) {
+    throw operaError("OPERA_PROTOCOL", "Opera local debugging endpoint returned an invalid CDP response.");
+  }
+  return value;
 }
 
 function safeOperaAddress(value) {
@@ -242,7 +263,7 @@ function safeOperaAddress(value) {
 
 export async function operaStatus() {
   const version = await operaFetchJson("/json/version");
-  const targets = await operaFetchJson("/json/list").catch(() => []);
+  const targets = await operaFetchJson("/json/list");
   return {
     connected: true,
     browser: redactSensitive(String(version.Browser || "Opera")).slice(0, 120),

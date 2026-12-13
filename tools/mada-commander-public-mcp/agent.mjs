@@ -234,6 +234,7 @@ async function claimAndExecute(config,journal) {
       status = "succeeded";
     } catch (error) {
       result = { error: String(error?.message || "The approved operation failed.").slice(0, 500) };
+      if (typeof error?.code === "string" && /^OPERA_[A-Z_]{1,24}$/.test(error.code)) result.errorCode = error.code;
       status = "failed";
     }
   }
