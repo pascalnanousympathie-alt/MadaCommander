@@ -20,3 +20,11 @@
 - New candidate agent version 0.1.5: distinguish fixed safe Opera CDP failures; reject redirects and malformed CDP responses; no browser debug port is enabled by these changes. Paired Termux port 9223 refused a loopback connection; 9222 timed out. The underlying native browser service is not yet available. The separate isolated browser integration remains available subject to installed capabilities.
 - Targeted smoke/Opera fixtures passed 9/9; real worker TCP-drop reconnect test passed with no duplicate local write and unchanged pairing configuration. Additional checks on this candidate are still required before promotion or agent upgrade.
 - Original worktrees remain unchanged. Do not delete any of the 49 legacy Mada paths before reviewed migration and verified rollback.
+
+## Private stable improvements — 2026-12-13
+
+- Canonical deployment dpl_2NXeJJVnRXhpWh7P729MrutcYZvp serves v0.1.5; old auto project is paused (DEPLOYMENT_PAUSED). The prior production rollback remains.
+- LudoMada PR #269 merged at 18261e04a3e090318454c96aa31f3dfa74ef521a. Security Audit 49085899850, CI 49085899575 and Release Gate 49085899608 all succeeded; local dirty worktree was not modified.
+- v0.1.6 candidate adds account-scoped job dashboard/cancel-queued, exact-byte binary chunk replay, slow-network archive staging and isolated Termux offline installation. Targeted tests 27/27 and isolated PostgreSQL tenant tests 19/19 passed.
+- GPG encrypted synthetic backup/restore passed; production credential/key setup and off-device backup are not verified. Short soak 2/2. Actual long endurance and Android reboot need evidence.
+- Candidate does not change the 190-tool catalogue, publishing visibility, OAuth permissions, agent pairing, AI provider opt-ins or live payment activation. Read PRIVATE_OPERATIONS.md. No new runtime promotion until new CI and candidate gates.

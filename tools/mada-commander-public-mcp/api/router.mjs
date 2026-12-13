@@ -112,6 +112,7 @@ function routeFor(url) {
     "/api/oauth/connections/revoke": "oauth-connections-revoke",
     "/api/account/delete": "account-delete",
     "/api/agent/list": "agent-list",
+    "/api/jobs": "jobs",
     "/api/agent/revoke": "agent-revoke",
     "/api/agent/pair-code": "agent-pair-code",
     "/api/agent/enroll": "agent-enroll",
@@ -902,6 +903,26 @@ async function handleAgentList(req, res) {
   })) });
 }
 
+// Account-scoped queue metadata only: never send commands, inputs, tokens,
+// output bodies or raw local errors. Cancellation is atomic with queue claim.
+async function handleJobs(req, res) {
+  if (!["GET","POST"].includes(req.method)) return jsonError(res,405,"method_not_allowed");
+  if (req.method==="POST" && req.headers.origin!==getPublicBase()) return jsonError(res,403,"access_denied");
+  requireDatabase();
+  const user=await sessionUser(req);
+  if(!user) return jsonError(res,401,"login_required");
+  if(!await rateLimit("web-jobs:"+user.userId,30,60)) return jsonError(res,429,"rate_limited");
+  if(req.method==="POST"){
+    const body=await readBody(req);
+    if(body.action!=="cancel" || typeof body.jobId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.jobId)) return jsonError(res,400,"invalid_request");
+    const cancelled=await query("UPDATE mada_public_jobs SET status='cancelled',finished_at=now(),error_summary='' WHERE id=$1 AND user_id=$2 AND status='queued' RETURNING id",[body.jobId,user.userId]);
+    if(!cancelled.rowCount) return jsonError(res,404,"job_not_cancellable");
+    return send(res,200,{jobId:cancelled.rows[0].id,status:"cancelled"});
+  }
+  const result=await query("SELECT id,project_id,profile,status,created_at,started_at,finished_at FROM mada_public_jobs WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50",[user.userId]);
+  return send(res,200,{jobs:result.rows.map(j=>({jobId:j.id,projectId:j.project_id,profile:j.profile,status:j.status,createdAt:new Date(j.created_at).toISOString(),startedAt:j.started_at?new Date(j.started_at).toISOString():null,finishedAt:j.finished_at?new Date(j.finished_at).toISOString():null}))});
+}
+
 async function handleAgentRevoke(req, res) {
   if (req.method !== "POST") return jsonError(res, 405, "method_not_allowed");
   requireDatabase();
@@ -1395,6 +1416,7 @@ export async function handleRequest(req, res) {
       case "oauth-connections-revoke": return await handleOAuthConnectionRevoke(req, res);
       case "account-delete": return await handleAccountDelete(req, res);
       case "agent-list": return await handleAgentList(req, res);
+      case "jobs": return await handleJobs(req, res);
       case "agent-revoke": return await handleAgentRevoke(req, res);
       case "agent-pair-code": return await handleAgentPairCode(req, res);
       case "agent-enroll": return await handleAgentEnroll(req, res);

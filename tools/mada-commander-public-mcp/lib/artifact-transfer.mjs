@@ -148,6 +148,16 @@ function decode(data){
  if(b.length<1||b.length>MAX_CHUNK||b.toString("base64")!==data)fail("Invalid binary chunk length or encoding");
  return b;
 }
+async function matchesCommittedChunk(s,b,offset){
+ if(!Number.isSafeInteger(offset)||offset<0||offset+b.length>s.offset)return false;
+ const h=await fs.open(s.file,"r");
+ try{
+  if((await h.stat()).size!==s.offset)fail("Temporary artifact size mismatch");
+  const prior=Buffer.alloc(b.length);let pos=0;
+  while(pos<prior.length){const r=await h.read(prior,pos,prior.length-pos,offset+pos);if(!r.bytesRead)fail("Temporary artifact read incomplete");pos+=r.bytesRead;}
+  return prior.equals(b);
+ }finally{await h.close();}
+}
 async function writeChunk(s,b){
  const h=await fs.open(s.file,"r+");let wrote=0;
  try{
@@ -187,6 +197,10 @@ export async function runArtifact(project,owner,op,a){
    case "binary_upload_status":touch(id,s);return status(id,s);
    case "binary_upload_append":{
     const b=decode(a.base64);
+    if(a.offset<s.offset){
+     if(!await matchesCommittedChunk(s,b,a.offset))fail("Unexpected upload offset or size");
+     touch(id,s);return status(id,s);
+    }
     if(a.offset!==s.offset||s.offset+b.length>s.bytes)fail("Unexpected upload offset or size");
     try{await writeChunk(s,b);}catch(e){await release(id,s);throw e;}
     touch(id,s);return status(id,s);

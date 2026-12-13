@@ -41,7 +41,7 @@ const sessionB = randomToken(32);
 const googleSubA = marker + ":A";
 const googleSubB = marker + ":B";
 const rateKeys = [
-  "mcp-tool:" + userA, "mcp-tool:" + userB,
+  "mcp-tool:" + userA, "mcp-tool:" + userB, "web-jobs:" + userA, "web-jobs:" + userB,
   "oauth-token:" + fixtureAddress, "oauth-revoke:" + fixtureAddress,
   "pair-code:" + userA, "pair-code:" + userB,
   "account-delete:" + userA, "account-delete:" + userB,
@@ -188,6 +188,26 @@ try {
   assert.equal(jobRow.rows[0].agent_id, agentA);
   pass("queued diagnostic job is bound to the requesting user's own agent in the database");
 
+  const webJobs=async token=>{
+    const response=await fetch(base+"/api/jobs",{headers:token?{cookie:"mada_commander_session="+encodeURIComponent(token)}:{},signal:AbortSignal.timeout(5000)});
+    return {status:response.status,body:await response.json()};
+  };
+  assert.equal((await webJobs(null)).status,401);
+  const listA=await webJobs(sessionA),listB=await webJobs(sessionB);
+  assert.equal(listA.status,200);assert.equal(listB.status,200);
+  assert.ok(listA.body.jobs.some(j=>j.jobId===jobId&&j.status==="queued"));
+  assert.ok(!listB.body.jobs.some(j=>j.jobId===jobId));
+  assert.deepEqual(Object.keys(listA.body.jobs.find(j=>j.jobId===jobId)).sort(),["jobId","projectId","profile","status","createdAt","startedAt","finishedAt"].sort());
+  const foreignCancel=await localApi("/api/jobs",sessionB,{action:"cancel",jobId},"cookie");assert.equal(foreignCancel.status,404);
+  const extra=await rpc(accessA,"mada_run_diagnostics",{projectId:"shared",agentId:projectA.agentId,profile:"git_status"});
+  const extraId=extra.body.result.structuredContent.jobId;
+  const crossOrigin=await fetch(base+"/api/jobs",{method:"POST",headers:{cookie:"mada_commander_session="+encodeURIComponent(sessionA),"content-type":"application/json",origin:"https://foreign.invalid"},body:JSON.stringify({action:"cancel",jobId:extraId}),signal:AbortSignal.timeout(5000)});
+  assert.equal(crossOrigin.status,403);
+  const cancelled=await localApi("/api/jobs",sessionA,{action:"cancel",jobId:extraId},"cookie");
+  assert.equal(cancelled.status,200);assert.equal(cancelled.body.status,"cancelled");
+  assert.equal((await localApi("/api/jobs",sessionA,{action:"cancel",jobId:extraId},"cookie")).status,404);
+  pass("web dashboard lists only owned job metadata and cancels only owned queued work");
+
   const foreignJob = await rpc(accessB, "mada_job_status", { jobId });
   assert.equal(foreignJob.body.result.isError, true);
   assert.equal(foreignJob.body.result.content[0].text, "Job not found.");
@@ -200,6 +220,7 @@ try {
   assert.equal(aPoll.status, 200);
   assert.equal(aPoll.body.job.jobId, jobId);
   assert.equal(aPoll.body.job.profile, "git_status");
+  assert.equal((await localApi("/api/jobs",sessionA,{action:"cancel",jobId},"cookie")).status,404);
   const bComplete = await localApi("/api/agent/complete", tokenB, {
     jobId, status: "succeeded", result: { branch: "fake", head: "deadbeef", dirtyCount: 0 }
   });

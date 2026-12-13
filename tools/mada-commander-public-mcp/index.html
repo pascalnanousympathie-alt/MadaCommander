@@ -35,6 +35,7 @@ main{max-width:900px;margin:auto;padding:56px 28px 72px;min-height:calc(100vh - 
 <section class="card"><h2>3. Start the local agent</h2><p>Keep the agent running while you want the MCP to access your registered project. It polls the service outbound and accepts jobs from your authorized connections.</p><div class="code" id="startCommand"></div><button class="btn primary" type="button" id="copyStart">Copy connection command</button><p>The agent automatically retries after a network outage and resumes using its saved pairing. Keep the process running; stopping it or shutting down the device requires starting it again. Revocation stops reconnection. Stop with Ctrl+C.</p></section>
 </div></section>
 <section data-page="devices" id="devices" hidden class="stack"><div class="page-title"><div class="kicker">Account</div><h1>My devices</h1></div><section class="card"><div class="row" style="justify-content:space-between"><h2>Your paired agents</h2><button class="btn" id="refreshAgents" disabled>Refresh</button></div><p id="agentsStatus">Sign in to view or revoke your own agents.</p><div id="agents"></div></section>
+<section class="card" id="jobsCard" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2>Recent jobs</h2><button class="btn" id="refreshJobs" disabled>Refresh jobs</button></div><p id="jobsStatus" aria-live="polite">Sign in to view your own jobs.</p><p class="status">Last 50 jobs. Cancel queued work only; running tasks remain protected against unsafe interruption.</p><div id="jobs"></div></section>
 <section class="card" id="oauthConnectionsCard" style="margin-top:14px">
 <div class="row" style="justify-content:space-between"><h2>Connected applications</h2><button class="btn" id="refreshConnections" disabled>Refresh</button></div>
 <p>Your ChatGPT authorization stays active until you revoke it here. Access tokens remain short-lived and refresh automatically; you should not need to approve the connection again just because time passed.</p>
@@ -93,6 +94,7 @@ $("osWindows").onclick=()=>showOS(true);
 showOS(false);
 showView(currentView());
 let signedIn=false;
+let jobSessionEpoch=0;
 let serviceReady=false;
 async function loadAgentRelease(){
  const releaseStatus=$("releaseStatus");
@@ -159,6 +161,7 @@ $("refreshUsage").onclick=()=>loadPlan();
 async function refreshSession(){
  try{
   const d=await api("/api/auth/session");
+  jobSessionEpoch++;$("jobs").replaceChildren();
   signedIn=Boolean(d.authenticated);
   $("sessionStatus").textContent=signedIn?("Signed in as "+d.email):"Not signed in";
   $("sessionStatus").className="status "+(signedIn?"ok":"");
@@ -168,12 +171,13 @@ async function refreshSession(){
   $("deleteAccount").classList.toggle("hidden",!signedIn);
   $("pairBtn").disabled=!signedIn;
   $("refreshAgents").disabled=!signedIn;
+  $("refreshJobs").disabled=!signedIn;
   $("meter").classList.toggle("hidden",!signedIn);
   $("upgrade").classList.add("hidden");
   if(signedIn){
    const returned=new URLSearchParams(location.search).get("billing")==="return"||new URLSearchParams(location.search).get("payment")==="papi-success";
    await loadPlan(returned?"refresh":null);
-   await refreshAgents();await refreshConnections();}
+   await refreshAgents();await refreshConnections();await refreshJobs();}
   else{
    $("agentsStatus").textContent="Sign in to view or revoke your own agents.";
    $("refreshConnections").disabled=true;
@@ -181,6 +185,8 @@ async function refreshSession(){
    papiConfigured=false;
    $("connectionsStatus").textContent="Sign in to view your authorized applications.";
    $("oauthConnections").replaceChildren();
+   $("jobs").replaceChildren();
+   $("jobsStatus").textContent="Sign in to view your own jobs.";
   }
  }catch(e){
   if(!serviceReady){$("sessionStatus").textContent="Sign-in will be available after secure setup is complete.";$("sessionStatus").className="status warn";}
@@ -198,7 +204,7 @@ $("pairBtn").onclick=async()=>{
  finally{$("pairBtn").disabled=!signedIn;}
 };
 $("logout").onclick=async()=>{
- try{await api("/api/auth/logout","POST",{});signedIn=false;$("pairBlock").classList.add("hidden");await refreshSession();}
+ try{await api("/api/auth/logout","POST",{});signedIn=false;jobSessionEpoch++;$("jobs").replaceChildren();$("pairBlock").classList.add("hidden");await refreshSession();}
  catch(e){$("sessionStatus").textContent=e.message;$("sessionStatus").className="status err";}
 };
 $("deleteAccount").onclick=async()=>{
@@ -270,6 +276,39 @@ async function refreshAgents(){
   }
  }catch(e){$("agentsStatus").textContent=e.message;$("agentsStatus").className="status err";}finally{agentsRefreshing=false;}
 }
+let jobsRefreshing=false;
+async function refreshJobs(){
+ if(!signedIn||jobsRefreshing)return;
+ jobsRefreshing=true;const epoch=jobSessionEpoch;$("refreshJobs").disabled=true;
+ try{
+  const d=await api("/api/jobs");
+  if(!signedIn||epoch!==jobSessionEpoch)return;
+  const jobs=Array.isArray(d.jobs)?d.jobs:[];
+  const counts={queued:0,running:0,succeeded:0,failed:0,cancelled:0};
+  for(const j of jobs)if(Object.hasOwn(counts,j.status))counts[j.status]++;
+  $("jobsStatus").textContent=jobs.length?Object.entries(counts).map(([k,v])=>k+": "+v).join(" · "):"No recent jobs.";
+  $("jobs").replaceChildren();
+  for(const j of jobs){
+   const row=document.createElement("div");row.className="agent";
+   const title=document.createElement("strong");title.textContent=j.projectId+" · "+j.profile+" ";
+   const status=document.createElement("span");status.className="pill "+(j.status==="succeeded"?"ok":j.status==="failed"?"warn":"");status.textContent=j.status;
+   const meta=document.createElement("div");meta.className="label";meta.textContent=new Date(j.createdAt).toLocaleString();
+   row.append(title,status,meta);
+   if(j.status==="queued"){
+    const cancel=document.createElement("button");cancel.type="button";cancel.className="btn";cancel.textContent="Cancel queued job";
+    cancel.onclick=async()=>{
+     if(!confirm("Cancel this queued job? Running jobs cannot be interrupted here."))return;
+     cancel.disabled=true;
+     try{await api("/api/jobs","POST",{action:"cancel",jobId:j.jobId});await refreshJobs();}
+     catch{$("jobsStatus").textContent="Job was not cancelled. Refresh to check whether it has started.";cancel.disabled=false;}
+    };row.append(cancel);
+   }
+   $("jobs").append(row);
+  }
+ }catch{if(epoch===jobSessionEpoch)$("jobsStatus").textContent="Job history unavailable. Refresh to retry.";}
+ finally{jobsRefreshing=false;$("refreshJobs").disabled=!signedIn;}
+}
+$("refreshJobs").onclick=refreshJobs;
 async function refreshReadiness(){
  const badge=$("readinessBadge"),summary=$("readinessSummary"),details=$("readinessDetails"),heroBadge=$("heroStatusBadge");
  try{

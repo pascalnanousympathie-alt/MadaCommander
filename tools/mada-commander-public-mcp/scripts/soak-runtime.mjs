@@ -1,0 +1,35 @@
+import assert from "node:assert/strict";
+import {execFileSync} from "node:child_process";
+import {setTimeout as sleep} from "node:timers/promises";
+const args=process.argv.slice(2),options=new Map();
+for(let i=0;i<args.length;i+=2){
+ if(!["--duration-seconds","--interval-seconds","--termux-agent"].includes(args[i])||options.has(args[i])||args[i+1]===undefined)throw Error("Invalid soak options");
+ options.set(args[i],args[i+1]);
+}
+function integer(key,def,min,max){const x=Number(options.get(key)??def);if(!Number.isSafeInteger(x)||x<min||x>max)throw Error("Invalid bounded soak duration or interval");return x;}
+const duration=integer("--duration-seconds",25200,15,39600),interval=integer("--interval-seconds",300,15,900);
+const termux=options.get("--termux-agent")??"no";
+assert.ok(["yes","no"].includes(termux));
+if(termux==="yes")assert.equal(process.env.PREFIX,"/data/data/com.termux/files/usr");
+const base="https://mada-commander-public-mcp.vercel.app",start=Date.now(),deadline=start+duration*1000;
+let pass=0,fail=0,pid=null,restarts=0;
+const event=(data)=>console.log(JSON.stringify({at:new Date().toISOString(),...data}));
+event({type:"start",durationSeconds:duration,intervalSeconds:interval,checkAgent:termux==="yes"});
+do{
+ try{
+  if(termux==="yes"){
+   const state=execFileSync("sv",["status",process.env.PREFIX+"/var/service/mada-commander"],{encoding:"utf8",timeout:5000});
+   const worker=/^run: .*?\(pid (\d+)\)/.exec(state)?.[1];assert.ok(worker);
+   if(pid!==null&&worker!==pid)restarts++;pid=worker;
+  }
+  const health=await fetch(base+"/api/health",{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
+  assert.equal(health.status,200);assert.equal((await health.json()).ready,true);
+  const init=await fetch(base+"/mcp",{method:"POST",headers:{"content-type":"application/json",accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:pass+fail+1,method:"initialize",params:{protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"mada-private-soak",version:"1.0"}}}),signal:AbortSignal.timeout(12000),redirect:"error"});
+  assert.equal(init.status,200);assert.equal((await init.json()).result?.serverInfo?.name,"mada-commander-public");
+  pass++;event({type:"sample",ok:true,pass,fail,restarts});
+ }catch(e){fail++;event({type:"sample",ok:false,pass,fail,restarts,category:e?.name==="TimeoutError"?"timeout":"runtime-check-failed"});}
+ const remaining=deadline-Date.now();if(remaining<=0)break;
+ await sleep(Math.min(interval*1000,remaining));
+}while(true);
+event({type:"summary",durationSeconds:Math.round((Date.now()-start)/1000),pass,fail,restarts,ok:fail===0&&restarts===0});
+if(fail||restarts)process.exitCode=1;
