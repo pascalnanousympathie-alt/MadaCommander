@@ -118,16 +118,21 @@ const ALLOWED=new Set([
  "android_project_analyze","android_manifest_info","android_manifest_security","android_resource_inventory","android_gradle_inventory","software_build_inventory","software_python_check","software_python_imports","software_binary_info","software_jar_info","system_cpu_info","system_memory_info","system_disk_usage","system_shell_inventory",
  "image_info","audio_info","video_info","pdf_info","artifact_list","binary_checksum","code_parse","code_diagnostics","code_outline","code_imports","code_complexity","code_export_symbols"
 ]);
+// Opt-in parallel mode accepts only bounded, independent local inspections.
+const PARALLEL_SAFE=new Set(["file_info","checksum","web_html_validate","web_asset_check","web_seo_audit","web_accessibility_audit","code_parse","code_outline","code_imports","code_complexity","system_cpu_info","system_memory_info","system_disk_usage"]);
 function exactKeys(obj,required,optional=[]){return isPlain(obj)&&required.every(k=>Object.hasOwn(obj,k))&&Object.keys(obj).every(k=>required.includes(k)||optional.includes(k));}
 function primitive(value){return value===null||["boolean","string","number"].includes(typeof value)&&!(typeof value==="number"&&!Number.isFinite(value));}
 async function readPlan(project,name){
  if(path.extname(name).toLowerCase()!==".json")fail("Expected a JSON workflow plan");
  const {text}=await safeSource(project,name,64000);
  let p;try{p=JSON.parse(text);}catch{fail("Invalid workflow JSON");}
- if(!exactKeys(p,["name","steps"])||typeof p.name!=="string"||p.name.length<1||p.name.length>100||!Array.isArray(p.steps)||p.steps.length<1||p.steps.length>8)fail("Workflow must have 1 to 8 named local QA steps");
+ if(!exactKeys(p,["name","steps"],["mode"])||typeof p.name!=="string"||p.name.length<1||p.name.length>100||!Array.isArray(p.steps)||p.steps.length<1||p.steps.length>8)fail("Workflow must have 1 to 8 named local QA steps");
+ const mode=p.mode??"serial";
+ if(!["serial","parallel"].includes(mode))fail("Unknown workflow mode");
  const steps=[];
  for(const step of p.steps){
   if(!exactKeys(step,["name","op","args"],["expect"])||typeof step.name!=="string"||step.name.length<1||step.name.length>100||!ALLOWED.has(step.op)||!validateExtra("mada_"+step.op,step.args,true))fail("Workflow step is not an allowed local inspection operation");
+  if(mode==="parallel"&&!PARALLEL_SAFE.has(step.op))fail("Parallel workflow requires independent bounded inspections");
   let expect=null;
   if(Object.hasOwn(step,"expect")){
    const e=step.expect;
@@ -136,10 +141,10 @@ async function readPlan(project,name){
   }
   steps.push({name:safe(step.name,100),op:step.op,args:step.args,expect});
  }
- return {name:safe(p.name,100),steps,planSha256:digest(Buffer.from(text))};
+ return {name:safe(p.name,100),mode,steps,planSha256:digest(Buffer.from(text))};
 }
 async function releaseWorkflow(id,s){if(workflows.get(id)===s)workflows.delete(id);clearTimeout(s.timer);}
-function state(id,s){return {sessionId:id,name:s.name,planSha256:s.planSha256,status:s.status,completed:s.results.length,total:s.steps.length,results:s.results,expiresAt:new Date(s.expiresAt).toISOString(),background:false};}
+function state(id,s){return {sessionId:id,name:s.name,mode:s.mode,planSha256:s.planSha256,status:s.status,completed:s.results.length,total:s.steps.length,results:s.results,expiresAt:new Date(s.expiresAt).toISOString(),background:false};}
 function evidence(result,expect){
  if(!isPlain(result))return {};
  const out={};
@@ -151,18 +156,25 @@ function evidence(result,expect){
  if(expect&&Object.hasOwn(result,expect.field)&&primitive(result[expect.field]))out[expect.field]=typeof result[expect.field]==="string"?safe(result[expect.field],120):result[expect.field];
  return out;
 }
-async function step(project,s,dispatch){
- const item=s.steps[s.results.length];if(!item||s.status!=="ready")return;
+async function inspect(project,item,dispatch){
  const started=Date.now();
  try{
   const result=await dispatch(project,{op:item.op,args:item.args});
   const matched=!item.expect||(isPlain(result)&&Object.hasOwn(result,item.expect.field)&&Object.is(result[item.expect.field],item.expect.equals));
-  s.results.push({name:item.name,op:item.op,passed:matched,assertion:item.expect?{field:item.expect.field,equals:typeof item.expect.equals==="string"?safe(item.expect.equals,120):item.expect.equals,matched}:null,evidence:evidence(result,item.expect),durationMs:Date.now()-started});
-  if(!matched)s.status="failed";else if(s.results.length===s.steps.length)s.status="completed";
- }catch{
-  s.results.push({name:item.name,op:item.op,passed:false,reason:"handler_failed",durationMs:Date.now()-started});
-  s.status="failed";
- }
+  return {name:item.name,op:item.op,passed:matched,assertion:item.expect?{field:item.expect.field,equals:typeof item.expect.equals==="string"?safe(item.expect.equals,120):item.expect.equals,matched}:null,evidence:evidence(result,item.expect),durationMs:Date.now()-started};
+ }catch{return {name:item.name,op:item.op,passed:false,reason:"handler_failed",durationMs:Date.now()-started};}
+}
+async function batch(project,s,dispatch,count){
+ if(s.status!=="ready")return 0;
+ const items=s.steps.slice(s.results.length,s.results.length+count);
+ if(!items.length)return 0;
+ // Only validated parallel plans reach a batch wider than one. Keep result
+ // order deterministic and wait for both inspections before any next batch.
+ const results=await Promise.all(items.map(item=>inspect(project,item,dispatch)));
+ s.results.push(...results);
+ if(results.some(r=>!r.passed))s.status="failed";
+ else if(s.results.length===s.steps.length)s.status="completed";
+ return results.length;
 }
 async function workflowOperation(project,owner,op,a,dispatch){
  if(op==="workflow_start"){
@@ -175,7 +187,13 @@ async function workflowOperation(project,owner,op,a,dispatch){
   if(op==="workflow_step"||op==="workflow_run"){
    if(s.status!=="ready")fail("Workflow has no runnable steps");
    const count=op==="workflow_step"?1:a.maxSteps;
-   for(let i=0;i<count&&s.status==="ready";i++)await step(project,s,dispatch);
+   let done=0;
+   while(done<count&&s.status==="ready"){
+    const width=s.mode==="parallel"&&op==="workflow_run"?Math.min(2,count-done):1;
+    const executed=await batch(project,s,dispatch,width);
+    if(!executed)break;
+    done+=executed;
+   }
    return state(id,s);
   }
   if(op==="workflow_status")return state(id,s);

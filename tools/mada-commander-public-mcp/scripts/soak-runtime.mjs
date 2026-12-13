@@ -16,18 +16,21 @@ let pass=0,fail=0,pid=null,restarts=0;
 const event=(data)=>console.log(JSON.stringify({at:new Date().toISOString(),...data}));
 event({type:"start",durationSeconds:duration,intervalSeconds:interval,checkAgent:termux==="yes"});
 do{
+ let stage="agent-status",httpStatus=null;
  try{
   if(termux==="yes"){
    const state=execFileSync("sv",["status",process.env.PREFIX+"/var/service/mada-commander"],{encoding:"utf8",timeout:5000});
    const worker=/^run: .*?\(pid (\d+)\)/.exec(state)?.[1];assert.ok(worker);
    if(pid!==null&&worker!==pid)restarts++;pid=worker;
   }
+  stage="health-http";
   const health=await fetch(base+"/api/health",{cache:"no-store",redirect:"error",signal:AbortSignal.timeout(12000)});
-  assert.equal(health.status,200);assert.equal((await health.json()).ready,true);
+  httpStatus=health.status;assert.equal(health.status,200);stage="health-readiness";assert.equal((await health.json()).ready,true);
+  stage="mcp-http";httpStatus=null;
   const init=await fetch(base+"/mcp",{method:"POST",headers:{"content-type":"application/json",accept:"application/json, text/event-stream"},body:JSON.stringify({jsonrpc:"2.0",id:pass+fail+1,method:"initialize",params:{protocolVersion:"2025-06-18",capabilities:{},clientInfo:{name:"mada-private-soak",version:"1.0"}}}),signal:AbortSignal.timeout(12000),redirect:"error"});
-  assert.equal(init.status,200);assert.equal((await init.json()).result?.serverInfo?.name,"mada-commander-public");
+  httpStatus=init.status;assert.equal(init.status,200);stage="mcp-initialize";assert.equal((await init.json()).result?.serverInfo?.name,"mada-commander-public");
   pass++;event({type:"sample",ok:true,pass,fail,restarts});
- }catch(e){fail++;event({type:"sample",ok:false,pass,fail,restarts,category:e?.name==="TimeoutError"?"timeout":"runtime-check-failed"});}
+ }catch(e){fail++;event({type:"sample",ok:false,pass,fail,restarts,stage,httpStatus,category:e?.name==="TimeoutError"?"timeout":e?.name==="TypeError"?"transport-or-response":"runtime-check-failed"});}
  const remaining=deadline-Date.now();if(remaining<=0)break;
  await sleep(Math.min(interval*1000,remaining));
 }while(true);

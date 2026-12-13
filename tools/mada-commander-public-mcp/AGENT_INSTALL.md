@@ -127,3 +127,10 @@ v0.1.6 extends the bounded archive download deadline and supports a verified off
 package swap using local Python on Termux. The previous directory and verified cached
 archives remain available for rollback. Review PRIVATE_OPERATIONS.md for the runtime
 checks and the limitations of reboot/restore tests.
+
+### General-purpose workspace (v0.1.7)
+
+Run `mada-commander workspace-init` after pairing to create the generic
+`workspace` alias. Any number of unrelated task folders may live in that one
+workspace; no fixed Git project is required. Existing local project mappings
+remain untouched. See PRIVATE_OPERATIONS.md for the privilege boundary.

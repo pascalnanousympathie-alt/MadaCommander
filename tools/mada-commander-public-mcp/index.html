@@ -292,11 +292,21 @@ async function refreshJobs(){
    const row=document.createElement("div");row.className="agent";
    const title=document.createElement("strong");title.textContent=j.projectId+" · "+j.profile+" ";
    const status=document.createElement("span");status.className="pill "+(j.status==="succeeded"?"ok":j.status==="failed"?"warn":"");status.textContent=j.status;
-   const meta=document.createElement("div");meta.className="label";meta.textContent=new Date(j.createdAt).toLocaleString();
+   const meta=document.createElement("div");meta.className="label";meta.textContent=new Date(j.createdAt).toLocaleString()+" · "+(j.priority==="high"?"High priority":"Normal priority");
    row.append(title,status,meta);
    if(j.status==="queued"){
+    if(["git_status","toolchain","inventory"].includes(j.profile)){
+     const priority=document.createElement("button");priority.type="button";priority.className="btn";priority.textContent=j.priority==="high"?"Normal priority":"Prioritize diagnostic";
+     priority.onclick=async()=>{
+      if(!signedIn||epoch!==jobSessionEpoch)return;
+      priority.disabled=true;
+      try{await api("/api/jobs","POST",{action:"priority",jobId:j.jobId,priority:j.priority==="high"?"normal":"high"});await refreshJobs();}
+      catch{if(epoch===jobSessionEpoch)$("jobsStatus").textContent="Priority not changed; refresh job status.";priority.disabled=false;}
+     };row.append(priority);
+    }
     const cancel=document.createElement("button");cancel.type="button";cancel.className="btn";cancel.textContent="Cancel queued job";
     cancel.onclick=async()=>{
+     if(!signedIn||epoch!==jobSessionEpoch)return;
      if(!confirm("Cancel this queued job? Running jobs cannot be interrupted here."))return;
      cancel.disabled=true;
      try{await api("/api/jobs","POST",{action:"cancel",jobId:j.jobId});await refreshJobs();}

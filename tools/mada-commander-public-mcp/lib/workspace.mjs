@@ -201,7 +201,7 @@ export async function runExtra(project, { op, args: a }) {
   const owner = JSON.stringify([project.agentId, project.projectId, await fs.realpath(project.path)]);
   const f = a.relativeFile;
   if (Object.hasOwn(mediaOperations, op)) return runMedia(project, op, a);
-  if (Object.hasOwn(artifactOperations, op)) return runArtifact(project, owner, op, a);
+  if (Object.hasOwn(artifactOperations, op)) return runArtifact(project, JSON.stringify([owner,project.transferServer??null]), op, a);
   if (Object.hasOwn(semanticOperations, op)) return runSemantic(project, op, a);
   if (Object.hasOwn(androidOperations, op)) return runAndroid(project, op, a);
   if (Object.hasOwn(nativeOperations, op)) return runNative(project, op, a);
