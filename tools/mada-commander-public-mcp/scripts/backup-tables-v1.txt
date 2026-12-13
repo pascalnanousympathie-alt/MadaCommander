@@ -1,0 +1,14 @@
+public.mada_agent_pair_codes
+public.mada_google_states
+public.mada_monthly_usage
+public.mada_oauth_access_tokens
+public.mada_oauth_authorization_requests
+public.mada_oauth_codes
+public.mada_oauth_refresh_tokens
+public.mada_public_agents
+public.mada_public_jobs
+public.mada_public_projects
+public.mada_public_rate_limits
+public.mada_public_users
+public.mada_subscriptions
+public.mada_web_sessions

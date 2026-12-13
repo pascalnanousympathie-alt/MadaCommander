@@ -52,3 +52,18 @@
 - No production schema/permissions, paid provider, marketplace or canonical
   deployment change is part of this candidate. Keep the active agent stable
   during the endurance test.
+
+## Production backup and reliability candidate — 2026-12-13
+
+- Live v0.1.6 remains active; staged v0.1.7 installation, upgrade/rollback and
+  live second-account isolation passed. No canonical promotion was performed.
+- Dedicated read-only TLS backup role, local encrypted production export of the
+  approved 14 tables, SHA-256, isolated restore including RLS, daily dedup and
+  supervised daily service verified. No production restore or credential in Git.
+- Off-device copy and separate recovery-key custody remain outstanding.
+- Strict local endurance produced network/response failures; no full seven-hour
+  PASS yet. A separate supervised run retains all failure evidence.
+- Consolidated v0.1.8 candidate includes the backup and soak fixes plus private
+  backup integrity monitoring, verified external-volume copy, opt-in low-data
+  polling and configurable admission floors. Exact integrated CI, a real external
+  destination, physical reboot and final gated promotion remain separate.

@@ -421,6 +421,7 @@ async function main() {
       console.log("Mada Commander agent started. Automatic reconnect is enabled while this process runs.");
       await runAgentConnection({
         once,signal:stop.signal,onState:s=>rt.set(s),
+        pollIntervalMs:process.env.MADA_LOW_DATA_MODE==="1"?30000:15000,
         heartbeat:async()=>{
           const fresh=await readConfig();
           if(fresh.agentId!==config.agentId||fresh.agentToken!==config.agentToken||fresh.serverBaseUrl!==config.serverBaseUrl)

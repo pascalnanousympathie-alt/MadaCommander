@@ -142,3 +142,38 @@ commands run with the local OS user's privileges; the working directory is
 not an OS sandbox. Never request secrets, grant root, open a remote debug port
 or use another account's data. Authentication, quota, bounded execution,
 safe file operations and user authorization remain required.
+
+## v0.1.8 reliability candidate (not promoted)
+
+The consolidated candidate includes the reviewed fixed backup inventory/RLS and strict
+soak diagnostics changes. The previous v0.1.7 artifact remains immutable; the new
+candidate uses version 0.1.8. No additional tools, privileges, schema changes,
+provider opt-ins or production promotion are introduced.
+
+- Local production backup of the approved 14 Mada tables, encrypted archive SHA-256,
+  isolated PostgreSQL restore and daily dedup were verified on 2026-12-13.
+  The local daily supervisor is registered. Do not claim an off-device copy until verified.
+- Run `python -I scripts/backup-ops.py --root "$HOME/MadaBackups" --status` for bounded
+  local integrity/freshness evidence. The `--monitor --notify` variant records an
+  owner-only status and submits a local Termux notification on a state transition
+  or unsuccessful notification retry. Notification submission does not prove display.
+  A 30-hour maximum age covers daily scheduling with a short grace period.
+- For an explicitly authorized private external mount, run
+  `python -I scripts/backup-ops.py --root "$HOME/MadaBackups" --copy --destination /absolute/private/mount --confirm`.
+  It requires a distinct filesystem, copies only ciphertext and checksum, verifies
+  the destination, refuses overwrite and is idempotent for an identical copy.
+  A separate filesystem alone does not prove geographic/off-device independence;
+  confirm the mount's actual storage and keep the recovery key separately under
+  owner control. An interrupted partial copy requires manual review, not overwrite.
+- Optional local agent environment `MADA_LOW_DATA_MODE=1` changes the normal
+  polling interval from 15 to 30 seconds; heartbeat and backoff remain unchanged.
+  `MADA_MIN_FREE_RAM_MIB` (32..4096) and `MADA_MIN_FREE_DISK_MIB` (16..65536)
+  configure only higher admission floors. Invalid explicit limits or unavailable
+  required measurements block new job claims. Linux/Android uses MemAvailable when
+  accessible. The local resources/doctor output reports the measurement and limits.
+- Existing automatic reconnect, job journal, watchdog and installer rollback remain.
+  An uncertain non-idempotent job is never automatically replayed. Keep auth
+  rejection, quota, RLS and audit behavior unchanged. No physical reboot is implied
+  by startup-definition tests. Never restart the live agent merely to finish a report.
+- Long endurance remains a separate strict gate; any failed sample or worker restart
+  fails that run. Do not discard historic failures.

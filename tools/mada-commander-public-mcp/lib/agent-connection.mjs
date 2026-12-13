@@ -25,8 +25,9 @@ export async function runAgentConnection({
   heartbeat,poll,once=false,log=console.log,warn=console.error,
   sleep=(ms,signal)=>delay(ms,undefined,{signal}),random=Math.random,
   now=Date.now,startInterval=setInterval,stopInterval=clearInterval,
-  signal,onState=async()=>{}
+  signal,onState=async()=>{},pollIntervalMs=15000
 }){
+  if(![15000,30000].includes(pollIntervalMs))throw Error("Unsupported polling interval.");
   // --once is deliberately bounded. Failures are nonzero exit status,
   // not an apparently successful execution or an unbounded background retry.
   if(once){if(signal?.aborted)return;await heartbeat();await onState("connected");if(!signal?.aborted)await poll();log("One polling cycle finished.");return;}
@@ -74,7 +75,7 @@ export async function runAgentConnection({
           connected=true;
         }
         failures=0;
-        if(!stopping)await wait(15000);
+        if(!stopping)await wait(pollIntervalMs);
       }catch(error){
         const concurrent=takeBackgroundError();
         // An authenticated permanent rejection must never be hidden by a

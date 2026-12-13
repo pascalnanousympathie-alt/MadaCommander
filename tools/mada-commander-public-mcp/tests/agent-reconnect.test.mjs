@@ -107,3 +107,10 @@ test("real worker survives dropped TCP responses and retries only the completed 
   await fs.rm(root,{recursive:true,force:true});
  }
 });
+
+test("opt-in low-data polling doubles only the normal poll interval",async()=>{
+ let calls=0;const waits=[];
+ await assert.rejects(()=>runAgentConnection({...quiet,pollIntervalMs:30000,heartbeat:async()=>{},sleep:async ms=>waits.push(ms),poll:async()=>{if(++calls===2)throw net();if(calls===3)throw rejected();}}),/fixture revoked/);
+ assert.deepEqual(waits,[30000,3000]);
+ await assert.rejects(()=>runAgentConnection({...quiet,pollIntervalMs:1,heartbeat:async()=>assert.fail("invalid interval"),poll:async()=>{}}),/Unsupported polling interval/);
+});

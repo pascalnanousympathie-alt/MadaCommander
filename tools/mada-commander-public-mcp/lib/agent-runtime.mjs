@@ -112,14 +112,27 @@ export function jobJournal(dir,identity){
   async clear(jobId){const r=await read();if(r?.jobId!==jobId)throw new RuntimeBlocked("Job journal mismatch.");await fs.unlink(file);}
  };
 }
+const MIB=1024*1024;
+function resourceFloor(env,name,min,max){
+ const raw=env[name];
+ if(raw===undefined||raw==="")return {mib:min,custom:false,valid:true};
+ const n=typeof raw==="string"&&/^\d{1,5}$/.test(raw)?Number(raw):NaN;
+ return {mib:Number.isSafeInteger(n)&&n>=min&&n<=max?n:min,custom:true,valid:Number.isSafeInteger(n)&&n>=min&&n<=max};
+}
 export function resourcePolicy({memoryFreeBytes,diskFreeBytes,loadAverage,logicalParallelism,battery},env=process.env){
  const reasons=[];
- if(memoryFreeBytes>0&&memoryFreeBytes<32*1024*1024)reasons.push("low_memory");
- if(diskFreeBytes!==null&&diskFreeBytes<16*1024*1024)reasons.push("low_disk");
+ const ram=resourceFloor(env,"MADA_MIN_FREE_RAM_MIB",32,4096),disk=resourceFloor(env,"MADA_MIN_FREE_DISK_MIB",16,65536);
+ if(!ram.valid||!disk.valid)reasons.push("invalid_resource_limits");
+ if(Number.isFinite(memoryFreeBytes)&&memoryFreeBytes>0){
+  if(memoryFreeBytes<ram.mib*MIB)reasons.push("low_memory");
+ }else if(ram.custom)reasons.push("memory_unavailable");
+ if(Number.isFinite(diskFreeBytes)&&diskFreeBytes>=0){
+  if(diskFreeBytes<disk.mib*MIB)reasons.push("low_disk");
+ }else if(disk.custom)reasons.push("disk_unavailable");
  const max=Number(env.MADA_MAX_LOAD_PER_CPU);
  if(Number.isFinite(max)&&max>0&&Array.isArray(loadAverage)&&loadAverage[0]/Math.max(1,logicalParallelism)>max)reasons.push("high_load");
  if(env.MADA_PAUSE_LOW_BATTERY==="1"&&battery?.discharging===true&&battery.percent<15)reasons.push("low_battery");
- return {canClaim:reasons.length===0,reasons};
+ return {canClaim:reasons.length===0,reasons,limits:{memoryMib:ram.mib,diskMib:disk.mib}};
 }
 async function batteryStatus(){
  if(!["linux","android"].includes(process.platform))return null;
@@ -135,11 +148,19 @@ async function batteryStatus(){
  return null;
 }
 export async function resources(dir){
- const mem=os.freemem(),total=os.totalmem();let disk=null;
+ let mem=os.freemem(),memoryMeasurement="os.freemem";
+ const total=os.totalmem();let disk=null;
+ if(["linux","android"].includes(process.platform)){
+  try{
+   const match=/^MemAvailable:\s+(\d+)\s+kB\s*$/m.exec(await fs.readFile("/proc/meminfo","utf8"));
+   const available=match?Number(match[1])*1024:0;
+   if(Number.isSafeInteger(available)&&available>0&&available<=total){mem=available;memoryMeasurement="MemAvailable";}
+  }catch{}
+ }
  try{const s=await fs.statfs(dir);disk=Number(s.bavail)*Number(s.bsize);}catch{}
  const metrics={memoryFreeBytes:mem,memoryTotalBytes:total,diskFreeBytes:disk,processRssBytes:process.memoryUsage().rss,
   loadAverage:process.platform==="win32"?null:os.loadavg(),logicalParallelism:os.availableParallelism(),battery:await batteryStatus()};
- return {...metrics,...resourcePolicy(metrics),
+ return {...metrics,...resourcePolicy(metrics),memoryMeasurement,lowDataMode:process.env.MADA_LOW_DATA_MODE==="1",
   note:"Advisory admission only; no OS sandbox or CPU quota. Optional load and battery limits pause new jobs, not running jobs. Unavailable battery data is null."};
 }
 export async function supervise(dir,script,{runChild,wait=delay}={}){
