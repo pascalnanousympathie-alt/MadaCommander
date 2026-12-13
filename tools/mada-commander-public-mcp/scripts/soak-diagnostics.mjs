@@ -3,7 +3,7 @@ import {promisify} from "node:util";
 const exec=promisify(execFile);
 export function boundedRequestTimeout(value){
  if(value===undefined)return 30000;
- if(typeof value!=="string"||!/\\d{1,5}$/.test(value))throw Error("Invalid bounded request timeout");
+ if(typeof value!=="string"||!/\d{1,5}$/.test(value))throw Error("Invalid bounded request timeout");
  const ms=Number(value);
  if(!Number.isSafeInteger(ms)||ms<5000||ms>60000)throw Error("Invalid bounded request timeout");
  return ms;
