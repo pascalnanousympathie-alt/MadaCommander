@@ -1,0 +1,65 @@
+name: Mada v0.1.6 exact staged production smoke
+on:
+  push:
+    branches: [chore/v016-candidate-smoke-20261213]
+    paths: ['.github/workflows/mada-v016-candidate-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      MADA_PUBLIC_BASE_URL: https://mada-commander-public-mcp.vercel.app
+      MADA_SMOKE_REQUEST_ORIGIN: https://mada-commander-public-prkfqjl04-nanou3.vercel.app
+    steps:
+      - name: Checkout exact reviewed v0.1.6 source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 41d20bd4798b3bdcd3ee4ed8a89f099643d39f07
+          persist-credentials: false
+      - name: Verify commit and wait for staged candidate
+        shell: bash
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "41d20bd4798b3bdcd3ee4ed8a89f099643d39f07"
+          node --input-type=module <<'NODE'
+          import {setTimeout as sleep} from 'node:timers/promises';
+          const base=process.env.MADA_SMOKE_REQUEST_ORIGIN;
+          for(let i=0;i<12;i++){
+            try{
+              const r=await fetch(base+'/api/health',{redirect:'error',signal:AbortSignal.timeout(10000)});
+              const b=await r.json();
+              if(r.status===200&&b.ready===true){console.log('CANDIDATE_READY');process.exit(0);}
+            }catch{}
+            if(i<11)await sleep(10000);
+          }
+          throw Error('Candidate did not become ready in the bounded check');
+          NODE
+      - name: Run exact production smoke with canonical OAuth origin
+        working-directory: tools/mada-commander-public-mcp
+        run: node scripts/smoke-production.mjs --expect-ready
+      - name: Verify v0.1.6 release digest and unauthenticated jobs denial
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          const base=process.env.MADA_SMOKE_REQUEST_ORIGIN;
+          const get=(path)=>fetch(base+path,{redirect:'error',signal:AbortSignal.timeout(15000)});
+          const health=await get('/api/health');assert.equal(health.status,200);
+          const denied=await get('/api/jobs');assert.equal(denied.status,401);
+          const body=await denied.json();assert.equal(body.error,'login_required');
+          const root=await get('/');assert.equal(root.status,200);assert.match(await root.text(),/id="jobsCard"/);
+          const manifest=await get('/downloads/agent-release.json');assert.equal(manifest.status,200);
+          const m=await manifest.json();
+          assert.equal(m.name,'mada-commander-agent');assert.equal(m.version,'0.1.6');assert.equal(m.catalogueCount,190);assert.equal(m.filename,'mada-commander-agent-0.1.6.tgz');
+          assert.match(m.sha256,/^[a-f0-9]{64}$/);assert.ok(Number.isSafeInteger(m.bytes)&&m.bytes>0&&m.bytes<=20*1024*1024);
+          const r=await get('/downloads/'+m.filename);assert.equal(r.status,200);
+          let size=0;const hash=createHash('sha256');
+          for await(const chunk of r.body){size+=chunk.length;assert.ok(size<=m.bytes);hash.update(chunk);}
+          assert.equal(size,m.bytes);assert.equal(hash.digest('hex'),m.sha256);
+          console.log('CANDIDATE_RELEASE_DIGEST_PASS',m.version,m.bytes,m.sha256);
+          console.log('CANDIDATE_DASHBOARD_AUTH_GATE_PASS');
+          NODE
