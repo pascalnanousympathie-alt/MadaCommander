@@ -2,7 +2,7 @@ import {admit,usage,billing,testBilling} from "../lib/plans.mjs";
 import {papiSandboxConfig,approvedPapiCheckout} from "../lib/papi-client.mjs";
 import {createPapiBilling,readPapiRawBody} from "../lib/papi-billing.mjs";
 import {extraByName} from "../lib/catalog.mjs";
-import {redactSensitiveStructured} from "../lib/security.mjs";
+import {redactSensitiveStructured,operaFailureSummary} from "../lib/security.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -1230,7 +1230,7 @@ async function handleAgentComplete(req, res) {
   const result = status === "succeeded" ? sanitizeResult(r.rows[0].profile, body.result) : null;
   if (status === "succeeded" && !result) return jsonError(res, 400, "invalid_result");
   const errorSummary = recovery ? "Outcome uncertain after an interrupted local agent. Inspect actual effects before retrying; the operation was not replayed." : status === "failed"
-    ? (r.rows[0].profile==="extended" ? "Workspace operation failed. Check input, revision, session, local opt-in and agent version." : "The local diagnostic failed. Check the local agent log for details.")
+    ? (operaFailureSummary(r.rows[0].profile, body.result?.errorCode) || (r.rows[0].profile==="extended" ? "Workspace operation failed. Check input, revision, session, local opt-in and agent version." : "The local diagnostic failed. Check the local agent log for details."))
     : "";
   const updated = await query(
     "UPDATE mada_public_jobs SET status = $3, result = $4::jsonb, error_summary = $5, finished_at = now() WHERE id = $1 AND agent_id = $2 AND user_id = $6 AND status = 'running' RETURNING id",

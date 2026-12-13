@@ -1,6 +1,21 @@
 import crypto from "node:crypto";
 
 export const REQUIRED_SCOPE = "mada:workspace";
+
+// Never echo raw agent errors, URLs, headers, or credentials. Only fixed,
+// operation-specific diagnostic codes cross the job status boundary.
+export function operaFailureSummary(profile, code) {
+  if (!["opera_status", "opera_tabs", "opera_navigate", "opera_action"].includes(profile)) return null;
+  const messages = {
+    OPERA_CONFIG: "Opera CDP port configuration is invalid on the paired device.",
+    OPERA_UNAVAILABLE: "Opera local CDP endpoint is unreachable on the paired device. Check that the browser debugging service is running locally.",
+    OPERA_TIMEOUT: "Opera local CDP endpoint timed out. Inspect the local browser service before retrying.",
+    OPERA_REDIRECT: "Opera local CDP endpoint redirected; request refused for safety.",
+    OPERA_HTTP: "Opera local CDP endpoint returned an HTTP error.",
+    OPERA_PROTOCOL: "Opera local CDP endpoint returned an invalid response."
+  };
+  return typeof code === "string" && Object.hasOwn(messages, code) ? messages[code] : null;
+}
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 // Refresh tokens have no automatic expiry: users revoke connected apps from the account dashboard.
 export const WEB_SESSION_TTL_SECONDS = 400 * 24 * 60 * 60;

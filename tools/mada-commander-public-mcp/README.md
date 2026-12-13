@@ -67,6 +67,19 @@ Ten AI tools inspect local provider readiness and route bounded image generation
 
 The provider must be enabled and MADA_ENABLE_AI_PROVIDER_CALLS=1 set locally. Metered calls additionally require allowMetered=true in local configuration and confirmMetered=true on each invocation; no automatic retries. Provider credentials remain in the existing bridge. Only opaque asset/job IDs are accepted; editing/transcription require a project-owned or locally approved provider asset. Jobs/assets returned by providers are tracked in memory by agent/project and mapping fingerprint for 24 hours. The bridge must explicitly allow the mapped upstream tool, and its write gate is unchanged. The adapter returns mapped IDs, actual provider status and bounded redacted text, not arbitrary URLs, binary uploads, or a guarantee of generated output. Local MCP protocol fixture tests exercise every adapter; real OpenArt/Higgsfield/ElevenLabs/OpenAI/Ollama or other vendor generation requires independently configured credentials, compatible mappings and authorized live testing. No provider credits are consumed by the fixture suite.
 
+### Private operation and Opera troubleshooting
+
+Private distribution does not require publishing to the marketplace. The existing OAuth, paired
+project access, rate limits and local opt-ins remain required. A missing marketplace domain
+challenge is expected in private mode; its endpoint remains fail-closed.
+
+Opera CDP is a separate local browser debugging service, not the Opera Browser Connector
+extension. It must be reachable on loopback at the locally configured `MADA_OPERA_CDP_PORT`
+(default 9223). A missing service, timeout, redirect, HTTP failure or invalid CDP response is
+reported as a fixed diagnostic; no raw browser error or credential is relayed. Do not expose CDP
+to the internet, change browser security settings, or retry a failed action automatically.
+On Android, use the supported isolated browser tools when native Opera CDP is unavailable.
+
 ### Plans and testing
 
 Free allows 10,000 admitted calls per account per UTC calendar month across devices. Failed operations count. Usage, history, support, connection help, job polling and stop/close calls are exempt. Pro at USD 10/month removes the monthly cap. Rate, resource and permission checks remain. History shows up to 50 recent metered calls for the month without arguments.
