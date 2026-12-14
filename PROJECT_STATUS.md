@@ -69,3 +69,22 @@
   destination, physical reboot and final gated promotion remain separate.
 
 - v0.1.8 adds a live account dashboard with visible-page-only 30-second refresh, session-epoch protection after logout, and a bounded 30-second default endurance request timeout. Focused dashboard/soak tests passed locally; the full local verify run was interrupted by the paired device becoming unresponsive, so GitHub CI is the authoritative full-suite gate.
+
+
+## Multi-AI candidate — 2026-12-14
+
+- Canonical production still uses v0.1.6 (dpl_CHWTmAmFEuKJHrLZvVdRJ76Dr4KJ).
+  v0.1.8 has passed the earlier isolated Termux upgrade/rollback; the new
+  Multi-AI build is a separate candidate, not an installed live agent.
+- Added opt-in OAuth client policy and setup cards; new client identities remain
+  disabled until private, real end-to-end consent and tool invocation pass.
+  CI run 49222327264: security audit 55/55 passed; native Windows/macOS lifecycle
+  and encrypted backup regression passed. The verify job failed on an obsolete
+  source identifier assertion in the consent regression test. This change
+  retains nonce/owner/expiry checks and verifies the actual multi-client guard.
+- Added synthetic isolated database coverage for managed-client grant exchange,
+  exact callback and client binding, disable behavior, and owner-scoped revocation.
+  New CI must pass before claiming these additional checks have passed.
+- The paired agent and Desktop Commander Vanessa are offline at this checkpoint;
+  installed version and pending Android reboot/endurance cannot be verified.
+  No production merge/promotion, new provider activation, or device restart.

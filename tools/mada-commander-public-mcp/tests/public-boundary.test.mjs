@@ -119,9 +119,12 @@ test("OAuth consent tolerates embedded browser origins while requiring one-time 
   assert.match(api, /WHERE transaction_id = \$1 AND user_id = \$2 AND consent_nonce_hash = \$3 AND expires_at > now\(\) LIMIT 1/);
   assert.match(api, /WHERE transaction_id = \$1 AND user_id = \$2 AND consent_nonce_hash = \$3 AND expires_at > now\(\) FOR UPDATE/);
   const approveHandler = api.slice(api.indexOf("async function handleOAuthApprove"), api.indexOf("async function handleOAuthToken"));
-  assert.doesNotMatch(approveHandler, /await clientIdAllowed|await clientRedirectAllowed/, "consent must not refetch remote client metadata");
-  assert.match(approveHandler, /staticClientAllowed/);
-  assert.match(approveHandler, /dynamicChatGptClientAllowed/);
+  assert.doesNotMatch(approveHandler, /await\s+(?:clientIdAllowed|clientRedirectAllowed|getCimdMetadata|fetch)\b/, "consent must not refetch remote client metadata");
+  assert.ok(approveHandler.includes("staticClientPairAllowed(row.client_id, row.redirect_uri)"));
+  assert.ok(approveHandler.includes("isTrustedCimdUrl(row.client_id)"));
+  assert.ok(approveHandler.includes("approvedCimdRedirect(row.client_id, row.redirect_uri)"));
+  assert.match(approveHandler, /if \(clientDisabled\(row\.client_id, CIMD_ENABLED\) \|\| \(!staticClientAllowed && !dynamicClientAllowed\)\)/);
+  assert.ok(approveHandler.indexOf("clientDisabled(row.client_id, CIMD_ENABLED)") < approveHandler.indexOf("INSERT INTO mada_oauth_codes"));
   assert.ok(api.includes("AbortSignal.timeout(12_000)"), "CIMD fetch timeout should tolerate metadata latency");
 });
 
