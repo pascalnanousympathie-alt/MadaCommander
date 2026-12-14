@@ -17,6 +17,7 @@ import {
   safeEqual, setSecurityHeaders
 } from "../lib/security.mjs";
 import { PUBLIC_TOOLS, authChallenge, executePublicTool } from "../lib/tools.mjs";
+import { HANDOFF_URI, handoffTools, handoffResourceInfo, handoffResource } from "../lib/secure-handoff.mjs";
 
 const COOKIE_NAME = "mada_commander_session";
 const KNOWN_PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -362,14 +363,21 @@ async function handleMcp(req, res, url) {
     const protocolVersion = KNOWN_PROTOCOLS.includes(requested) ? requested : "2025-06-18";
     return send(res, 200, mcpResult(body.id, {
       protocolVersion,
-      capabilities: { tools: { listChanged: false } },
+      capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } },
       serverInfo: { name: "mada-commander-public", version: "0.1.0" },
-      instructions: "Mada Commander only works on projects registered by the signed-in user's own paired local agent. mada_run_command supports an explicit allowlist of command executables with separately passed arguments and no shell parsing; the commands can still modify files or use the paired user's network permissions. Full shell and optional interactive sessions have device permissions. Never include credentials in inputs. The registered workspace is the starting directory, not a sandbox."
+      instructions: "For password, OTP, recovery, API-key setup or login blockers, use mada_connection_help to open the nonsecret secure interaction panel; never request credentials in chat, MCP arguments, or logs. Verify completion independently. Mada Commander only works on projects registered by the signed-in user's own paired local agent. mada_run_command supports an explicit allowlist of command executables with separately passed arguments and no shell parsing; the commands can still modify files or use the paired user's network permissions. Full shell and optional interactive sessions have device permissions. Never include credentials in inputs. The registered workspace is the starting directory, not a sandbox."
     }));
   }
   if (body.method === "ping") return send(res, 200, mcpResult(body.id, {}));
   if (body.method === "tools/list") {
-    return send(res, 200, mcpResult(body.id, { tools: PUBLIC_TOOLS }));
+    return send(res, 200, mcpResult(body.id, { tools: handoffTools(PUBLIC_TOOLS) }));
+  }
+  // This single public resource is immutable guidance, not account data or a credential endpoint.
+  if (body.method === "resources/list") return send(res, 200, mcpResult(body.id, { resources: [handoffResourceInfo()] }));
+  if (body.method === "resources/templates/list") return send(res, 200, mcpResult(body.id, { resourceTemplates: [] }));
+  if (body.method === "resources/read") {
+    if (body.params?.uri !== HANDOFF_URI) return send(res, 200, mcpError(body.id, -32002, "Unknown resource."));
+    return send(res, 200, mcpResult(body.id, handoffResource()));
   }
   if (body.method !== "tools/call") {
     return send(res, 200, mcpError(body.id, -32601, "Method not found."));
@@ -411,7 +419,14 @@ async function handleMcp(req, res, url) {
     if (!await admit(auth.principal.userId,name)) {
       return send(res,200,mcpResult(body.id,{isError:true,content:[{type:"text",text:"Free monthly quota reached. Check mada_usage for the UTC reset date. Pro costs $10/month."}]}));
     }
+    // Keep the local agent package and its catalogue byte-for-byte unchanged.
+    if (name === "mada_connection_help" && body.params?.arguments !== undefined && (!body.params.arguments || typeof body.params.arguments !== "object" || Array.isArray(body.params.arguments) || Object.keys(body.params.arguments).length !== 0)) {
+      return send(res, 200, mcpResult(body.id, {isError:true,content:[{type:"text",text:"Invalid arguments. This panel accepts no credentials or other input."}]}));
+    }
     const result = await executePublicTool(name, body.params?.arguments || {}, auth.principal);
+    if (name === "mada_connection_help" && !result.isError) {
+      return send(res, 200, mcpResult(body.id, {...result,content:[...result.content,{type:"text",text:"Use the secure interaction panel when available. Enter credentials only on the verified official provider page or approved local secret interface. Never request credentials in chat, MCP calls or logs. Verify the original authorized action after manual completion."}]}));
+    }
     return send(res, 200, mcpResult(body.id, result));
   } catch (error) {
     console.error("Mada Commander tool failure:", String(error.code || "TOOL_ERROR"));

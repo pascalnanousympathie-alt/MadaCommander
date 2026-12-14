@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Same reviewed Ubuntu LTS pin as PR #7; preserve every existing gate.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:

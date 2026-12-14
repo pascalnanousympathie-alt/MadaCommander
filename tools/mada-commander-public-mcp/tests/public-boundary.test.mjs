@@ -240,6 +240,19 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
   assert.deepEqual(listed.body.result.tools.map(t => t.name), PUBLIC_TOOLS.map(t => t.name));
   assert.ok(listed.body.result.tools.every(t => t.outputSchema && t.outputSchema.type === "object"));
 
+  const uiTool = listed.body.result.tools.find(t=>t.name==="mada_connection_help");
+  assert.equal(uiTool._meta.ui.resourceUri,"ui://mada-commander/secure-interaction-v1.html");
+  assert.equal(listed.body.result.tools.filter(t=>t._meta?.ui?.resourceUri).length,1);
+  assert.equal(init.body.result.capabilities.resources.listChanged,false);
+  const uiList=await rpc({jsonrpc:"2.0",id:201,method:"resources/list"});
+  assert.equal(uiList.body.result.resources.length,1);
+  const uri=uiList.body.result.resources[0].uri;
+  assert.equal(uri,uiTool._meta.ui.resourceUri);
+  const uiRead=await rpc({jsonrpc:"2.0",id:202,method:"resources/read",params:{uri}});
+  assert.equal(uiRead.body.result.contents[0].mimeType,"text/html;profile=mcp-app");
+  assert.match(uiRead.body.result.contents[0].text,/Interaction sécurisée/);
+  const invalidUi=await rpc({jsonrpc:"2.0",id:203,method:"resources/read",params:{uri:"file:///etc/passwd"}});
+  assert.equal(invalidUi.body.error.code,-32002);
   const resourceMeta = await fetch(process.env.MADA_PUBLIC_BASE_URL + "/.well-known/oauth-protected-resource");
   assert.equal(resourceMeta.status, 200);
   const resourceDoc = await resourceMeta.json();
