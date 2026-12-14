@@ -71,3 +71,31 @@ test("homepage exposes separate install, reconnect and authorized ChatGPT setup"
  assert.ok(ids.indexOf("installAgent")>=0&&ids.indexOf("installAgent")<ids.indexOf("linkAgent")&&ids.indexOf("linkAgent")<ids.indexOf("chatgptLink"));
  assert.match(html,/Authorization required · private app, not publicly listed/);
 });
+
+test("multi-AI onboarding has unique local logos, setup instructions and honest activation labels",()=>{
+ const nodes=new Map();
+ walk(parse(html),node=>{
+  const id=attributes(node).id;
+  if(id){assert.ok(!nodes.has(id),"duplicate #"+id);nodes.set(id,node);}
+ });
+ const ids=["claude","claudeCode","codex","cursor","vscode","gemini","windsurf","custom"];
+ assert.ok(nodes.has("aiClients"));
+ for(const id of ids){
+  const card=nodes.get("ai-"+id),config=nodes.get("aiConfig-"+id);
+  assert.ok(card&&config,"missing "+id);
+  assert.equal(card.tagName,"details");
+  let logos=0,copies=0;
+  walk(card,node=>{const a=attributes(node);
+   if(node.tagName==="svg"){logos++;assert.equal(a["aria-hidden"],"true");}
+   if(a["data-copy-ai"]==="aiConfig-"+id)copies++;
+   if(a.href&&a.target==="_blank")assert.ok(a.rel.split(" ").includes("noopener"));
+  });
+  assert.equal(logos,1);assert.equal(copies,1);
+  const textContent=config.childNodes.map(x=>x.value||"").join("");
+  assert.match(textContent,/https:\/\/mada-commander-public-mcp\.vercel\.app\/mcp/);
+  assert.doesNotMatch(textContent,/Bearer |api[_-]?key|client_secret|--trust/);
+ }
+ assert.match(html,/New clients require private OAuth approval and a successful live test/);
+ assert.match(script,/button\.dataset\.copyAi/);
+ assert.doesNotMatch(html,/<(?:img|script)[^>]+src=["']https?:/i);
+});

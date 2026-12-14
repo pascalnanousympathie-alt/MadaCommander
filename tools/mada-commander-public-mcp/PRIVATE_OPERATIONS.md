@@ -183,3 +183,47 @@ provider opt-ins or production promotion are introduced.
 
 - The Devices page shows account-scoped connected/offline agent counts and queued, running, succeeded and failed job counts. It refreshes every 30 seconds only while signed in and the page is visible. Hiding the page pauses polling; returning refreshes immediately. Session-epoch checks discard late responses after logout or account changes. It never exposes job inputs, outputs, tokens or local file paths.
 - The strict endurance canary defaults to a 30-second per-request timeout (bounded 5–60 seconds), configurable with `--request-timeout-ms`. It does not retry, forgive or remove a failed sample. The timeout only accommodates slower mobile connections; the final gate still requires zero failed samples and zero agent restarts.
+
+### Multi-client MCP onboarding (private candidate)
+
+The homepage adds branded setup cards for ChatGPT, Claude Web/Desktop, Claude Code,
+Codex, Cursor, VS Code/Copilot, Gemini CLI, Windsurf/Cascade and other MCP clients.
+All instructions identify the canonical service, not an unauthenticated preview.
+Setup or install links do not imply an enabled OAuth client or completed connection.
+
+Existing ChatGPT behavior remains the default. Additional CIMD identities are
+opt-in via `MADA_OAUTH_ADDITIONAL_CIMD_CLIENTS` (comma-separated exact keys
+`claude,claude-code,codex`, also requiring the existing `MADA_OAUTH_CIMD_ENABLED`).
+Only fixed published additional-client metadata URLs are fetched; no arbitrary URL,
+redirect following or open dynamic registration is introduced. Claude web uses its
+exact HTTPS callback; native clients use a published loopback callback template
+on the same host and path with a valid port. PKCE S256, state, resource and user
+consent remain mandatory. Disable a new client key to block its new and existing
+token use; revoke its grant from Connected applications before removing configuration.
+
+For clients supporting a pre-registered public OAuth client ID, the operator may
+configure `MADA_OAUTH_MANAGED_CLIENTS_JSON` as a bounded JSON array of records
+`{clientId:"mada-client-example",name:"Example",redirectUris:["https://client.example/callback"]}`.
+These are example identifiers, not active registrations. Each redirect is exact,
+no client secret or shared bearer token is published, and invalid configuration
+fails closed. Remove the record to disable that managed identity. A client that
+only supports dynamic registration needs further integration, not a bypass.
+
+Do not enable new providers in production until their current metadata and actual
+callback have been inspected, their own Google consent and token flow passed in a
+separate private environment, and cross-account/client isolation, refresh,
+revocation and tool admission have been tested. Do not publish the ChatGPT plugin,
+reuse production credentials in Preview, or change quotas/billing as part of this UI.
+
+References:
+- https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
+- https://learn.microsoft.com/entra/agent-id/client-id-metadata-documents
+- https://code.claude.com/docs/en/mcp
+- https://learn.chatgpt.com/docs/extend/mcp
+- https://cursor.com/docs/mcp
+- https://code.visualstudio.com/docs/agent-customization/mcp-servers
+- https://geminicli.com/docs/tools/mcp-server/
+- https://docs.devin.ai/desktop/cascade/mcp
+- Brand SVG paths: Simple Icons (CC0 artwork; third-party trademarks remain their
+  owners' marks), commit 5a24a8d9a23d62363d58df84e54682efb53eaa7c; OpenAI glyph from Simple Icons tag 13.0.0.
+  Locally embedded, with no external asset fetch or claim of affiliation.

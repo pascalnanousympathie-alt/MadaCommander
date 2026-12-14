@@ -17,6 +17,7 @@ import {
   safeEqual, setSecurityHeaders
 } from "../lib/security.mjs";
 import { PUBLIC_TOOLS, authChallenge, executePublicTool } from "../lib/tools.mjs";
+import { additionalCimdClient, additionalCimdEnabled, additionalCimdRedirect, additionalCimdRedirectMatches, managedClient, managedClients, managedRedirectAllowed, clientDisabled, approvedClientLabel } from "../lib/oauth-client-compat.mjs";
 
 const COOKIE_NAME = "mada_commander_session";
 const KNOWN_PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -152,7 +153,7 @@ function oauthReady() {
   const clientIdsConfigured = allowedList("MADA_OAUTH_CLIENT_IDS").length > 0;
   const redirectsConfigured = allowedList("MADA_OAUTH_REDIRECT_URIS").length > 0;
   const staticClientModeReady = clientIdsConfigured && redirectsConfigured;
-  const clientModeReady = staticClientModeReady || CIMD_ENABLED;
+  const clientModeReady = staticClientModeReady || CIMD_ENABLED || managedClients().length > 0;
   return Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET
     && process.env.MADA_PUBLIC_BASE_URL && clientModeReady && databaseConfigured);
 }
@@ -165,6 +166,7 @@ function baseSafeHttpsUrl(uri) {
 }
 
 export function isTrustedCimdUrl(clientId) {
+  if (additionalCimdClient(clientId)) return additionalCimdEnabled(clientId);
   try {
     const u = new URL(clientId);
     if (u.protocol !== "https:" || u.hostname !== "chatgpt.com" || u.port || u.username || u.password || u.search || u.hash) return false;
@@ -182,17 +184,23 @@ export function isApprovedChatGptRedirect(uri) {
   } catch { return false; }
 }
 
+function approvedCimdRedirect(clientId, uri) {
+  return additionalCimdClient(clientId) ? additionalCimdRedirect(clientId, uri) : isApprovedChatGptRedirect(uri);
+}
+
 export function validateCimdMetadata(clientId, metadata) {
   if (!isTrustedCimdUrl(clientId) || !metadata || metadata.client_id !== clientId
     || !Array.isArray(metadata.redirect_uris) || !metadata.redirect_uris.length
-    || !Array.isArray(metadata.response_types) || !metadata.response_types.includes("code")) return false;
+    || metadata.redirect_uris.length > 16
+    || ((metadata.response_types !== undefined || !additionalCimdClient(clientId))
+      && (!Array.isArray(metadata.response_types) || !metadata.response_types.includes("code")))) return false;
   if (metadata.grant_types && (!Array.isArray(metadata.grant_types) || !metadata.grant_types.includes("authorization_code"))) return false;
   const tokenAuthMethods = Array.isArray(metadata.token_endpoint_auth_methods_supported)
     ? metadata.token_endpoint_auth_methods_supported
     : [metadata.token_endpoint_auth_method || ""];
   // ChatGPT publishes both methods; this server accepts public-client token exchange with "none".
   if (!tokenAuthMethods.includes("none")) return false;
-  if (metadata.redirect_uris.some(uri => typeof uri !== "string" || !isApprovedChatGptRedirect(uri))) return false;
+  if (metadata.redirect_uris.some(uri => typeof uri !== "string" || !approvedCimdRedirect(clientId, uri))) return false;
   return true;
 }
 
@@ -224,16 +232,28 @@ async function getCimdMetadata(clientId) {
   }
 }
 
+function staticClientPairAllowed(clientId, redirectUri) {
+  if (clientDisabled(clientId, CIMD_ENABLED)) return false;
+  if (managedClient(clientId)) return managedRedirectAllowed(clientId, redirectUri);
+  if (additionalCimdClient(clientId)) return false;
+  return baseSafeHttpsUrl(redirectUri)
+    && allowedList("MADA_OAUTH_CLIENT_IDS").includes(clientId)
+    && allowedList("MADA_OAUTH_REDIRECT_URIS").includes(redirectUri);
+}
+
 async function clientRedirectAllowed(clientId, redirectUri) {
-  if (!baseSafeHttpsUrl(redirectUri)) return false;
-  if (allowedList("MADA_OAUTH_CLIENT_IDS").includes(clientId)
-    && allowedList("MADA_OAUTH_REDIRECT_URIS").includes(redirectUri)) return true;
+  if (clientDisabled(clientId, CIMD_ENABLED)) return false;
+  if (staticClientPairAllowed(clientId, redirectUri)) return true;
+  if (!approvedCimdRedirect(clientId, redirectUri)) return false;
   const metadata = await getCimdMetadata(clientId);
-  return Boolean(metadata && metadata.redirect_uris.includes(redirectUri));
+  return Boolean(metadata && metadata.redirect_uris.some(uri => additionalCimdClient(clientId)
+    ? additionalCimdRedirectMatches(clientId, redirectUri, uri) : uri === redirectUri));
 }
 
 async function clientIdAllowed(clientId) {
-  if (allowedList("MADA_OAUTH_CLIENT_IDS").includes(clientId)) return true;
+  if (clientDisabled(clientId, CIMD_ENABLED)) return false;
+  if (managedClient(clientId)) return true;
+  if (!additionalCimdClient(clientId) && allowedList("MADA_OAUTH_CLIENT_IDS").includes(clientId)) return true;
   return Boolean(await getCimdMetadata(clientId));
 }
 
@@ -331,7 +351,7 @@ async function accessPrincipal(req, resourceUrl) {
   );
   if (!r.rowCount) return { principal: null, reason: "invalid" };
   const t = r.rows[0];
-  if (t.resource !== resourceUrl) return { principal: null, reason: "invalid" };
+  if (t.resource !== resourceUrl || clientDisabled(t.client_id, CIMD_ENABLED)) return { principal: null, reason: "invalid" };
   if (!Array.isArray(t.scope) || !t.scope.includes(REQUIRED_SCOPE)) return { principal: null, reason: "scope" };
   return { principal: { userId: t.user_id, clientId: t.client_id, scope: t.scope }, reason: "" };
 }
@@ -424,16 +444,18 @@ async function handleMcp(req, res, url) {
 
 // Chromium checks form-action again on the 302 following the consent POST.
 // Restrict the exception to the validated callback of this transaction.
-export function consentFormAction(uri) {
-  if (!isApprovedChatGptRedirect(uri)) return null;
+export function consentFormAction(uri, clientId = "") {
+  if (!isApprovedChatGptRedirect(uri)
+    && !managedRedirectAllowed(clientId, uri)
+    && !(CIMD_ENABLED && additionalCimdEnabled(clientId) && additionalCimdRedirect(clientId, uri))) return null;
   const url = new URL(uri);
   return url.origin + url.pathname;
 }
 
-function consentPage(txnId, nonce) {
+function consentPage(txnId, nonce, clientId) {
   return '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Authorize Mada Commander</title>' +
     '<body style="margin:0;background:#071019;color:#edf6ff;font:16px system-ui"><main style="max-width:520px;margin:12vh auto;padding:24px;background:#0e1925;border:1px solid #29465c;border-radius:16px">' +
-    '<h1>Mada Commander</h1><h2>Authorize workspace and command access?</h2><p>Mada Commander can inspect and edit registered project files and run allowlisted command executables on your paired device using separate arguments. Shell commands and interactive sessions can also run on this device and access files outside registered projects. Commands run with the local agent account permissions and can modify or delete files or access the network. Continue only if this is your device and you trust the requesting ChatGPT connection.</p>' +
+    '<h1>Mada Commander</h1><h2>Authorize workspace and command access?</h2><p>Mada Commander can inspect and edit registered project files and run allowlisted command executables on your paired device using separate arguments. Shell commands and interactive sessions can also run on this device and access files outside registered projects. Commands run with the local agent account permissions and can modify or delete files or access the network. Continue only if this is your device and you trust the requesting connection: ' + escapeHtml(approvedClientLabel(clientId) || (isTrustedCimdUrl(clientId) ? "ChatGPT" : "Authorized application")) + '.</p>' +
     '<form method="post" action="/oauth/approve"><input type="hidden" name="transaction_id" value="' + escapeHtml(txnId) + '"><input type="hidden" name="consent_nonce" value="' + escapeHtml(nonce) + '">' +
     '<button name="decision" value="approve" style="padding:12px 18px;background:#b3873b;color:#160f05;border:0;border-radius:10px;font-weight:700">Approve</button> ' +
     '<button name="decision" value="deny" style="padding:12px 18px;background:#142839;color:#edf6ff;border:1px solid #29465c;border-radius:10px">Cancel</button></form></main></body></html>';
@@ -453,7 +475,7 @@ async function handleOAuthAuthorize(req, res, url) {
   const resource = url.searchParams.get("resource") || "";
   const scopes = parseScopes(url.searchParams.get("scope") || REQUIRED_SCOPE);
   if (responseType !== "code") return jsonError(res, 400, "unsupported_response_type");
-  if (!await clientIdAllowed(clientId)) return jsonError(res, 400, "unauthorized_client", "Client ID is neither on the configured allowlist nor a valid OpenAI client metadata document.");
+  if (!await clientIdAllowed(clientId)) return jsonError(res, 400, "unauthorized_client", "Client ID is neither on the configured allowlist nor a approved client metadata document.");
   if (!await clientRedirectAllowed(clientId, redirectUri)) return jsonError(res, 400, "invalid_request", "Redirect URI is not registered for this OAuth client.");
   if (state.length < 16 || state.length > 1024) return jsonError(res, 400, "invalid_request", "A strong OAuth state value is required.");
   if (challengeMethod !== "S256" || !/^[A-Za-z0-9_-]{43}$/.test(verifierChallenge)) return oauthErrorRedirect(res, redirectUri, state, "invalid_request", "PKCE S256 is required.");
@@ -575,7 +597,7 @@ async function handleGoogleCallback(req, res, url) {
   setSessionCookie(res, sessionToken, base);
   if (stateRow.purpose === "mcp") {
     const txnResult = await query(
-      "SELECT transaction_id, expires_at, redirect_uri FROM mada_oauth_authorization_requests WHERE transaction_id = $1 AND expires_at > now() LIMIT 1",
+      "SELECT transaction_id, expires_at, redirect_uri, client_id FROM mada_oauth_authorization_requests WHERE transaction_id = $1 AND expires_at > now() LIMIT 1",
       [stateRow.transaction_id]
     );
     if (!txnResult.rowCount) return html(res, 410, "<!doctype html><title>Request expired</title><p>This authorization request expired. Reconnect Mada Commander from your client.</p>");
@@ -584,10 +606,10 @@ async function handleGoogleCallback(req, res, url) {
       "UPDATE mada_oauth_authorization_requests SET user_id = $2, consent_nonce_hash = $3 WHERE transaction_id = $1",
       [stateRow.transaction_id, user.rows[0].id, hashToken(nonce)]
     );
-    const callback = consentFormAction(txnResult.rows[0].redirect_uri);
+    const callback = consentFormAction(txnResult.rows[0].redirect_uri, txnResult.rows[0].client_id);
     setSecurityHeaders(res, callback);
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-    res.end(consentPage(stateRow.transaction_id, nonce));
+    res.end(consentPage(stateRow.transaction_id, nonce, txnResult.rows[0].client_id));
     return;
   }
   return redirect(res, "/", { "Set-Cookie": res.getHeader("Set-Cookie") });
@@ -633,12 +655,11 @@ async function handleOAuthApprove(req, res) {
     // The authorization endpoint already validated this client ID + redirect URI before
     // creating the transaction. Do not re-fetch remote CIMD metadata while holding a DB lock;
     // transient network/timeout failures here incorrectly reject an otherwise valid consent.
-    const staticClientAllowed = allowedList("MADA_OAUTH_CLIENT_IDS").includes(row.client_id)
-      && allowedList("MADA_OAUTH_REDIRECT_URIS").includes(row.redirect_uri);
-    const dynamicChatGptClientAllowed = CIMD_ENABLED
+    const staticClientAllowed = staticClientPairAllowed(row.client_id, row.redirect_uri);
+    const dynamicClientAllowed = CIMD_ENABLED
       && isTrustedCimdUrl(row.client_id)
-      && isApprovedChatGptRedirect(row.redirect_uri);
-    if (!staticClientAllowed && !dynamicChatGptClientAllowed) {
+      && approvedCimdRedirect(row.client_id, row.redirect_uri);
+    if (clientDisabled(row.client_id, CIMD_ENABLED) || (!staticClientAllowed && !dynamicClientAllowed)) {
       consentFailureReason = "client_redirect_not_allowed";
       return null;
     }
@@ -653,7 +674,7 @@ async function handleOAuthApprove(req, res) {
   });
   if (!created) {
     console.warn("Mada Commander OAuth consent validation failed", { reason: consentFailureReason });
-    return html(res, 400, "<!doctype html><title>Invalid request</title><p>The authorization request expired or failed validation. Start again from ChatGPT.</p>");
+    return html(res, 400, "<!doctype html><title>Invalid request</title><p>The authorization request expired or failed validation. Start again from your AI client.</p>");
   }
   const target = new URL(created.redirect_uri);
   target.searchParams.set("code", code);
@@ -673,8 +694,8 @@ async function handleOAuthToken(req, res) {
   // Authorization-code grants validate the current client metadata. An existing,
   // unexpired refresh token proves the previously validated client binding, so renewal
   // must not depend on a fresh remote metadata fetch succeeding.
-  if (!clientId || clientId.length > 2048 || (!isRefreshGrant && !await clientIdAllowed(clientId))) {
-    return jsonError(res, 400, "invalid_client", "Client ID is neither on the configured allowlist nor a valid OpenAI client metadata document.");
+  if (!clientId || clientId.length > 2048 || clientDisabled(clientId, CIMD_ENABLED) || (!isRefreshGrant && !await clientIdAllowed(clientId))) {
+    return jsonError(res, 400, "invalid_client", "Client ID is neither on the configured allowlist nor a approved client metadata document.");
   }
   if (body.grant_type === "authorization_code") {
     const code = String(body.code || "");
@@ -811,7 +832,7 @@ async function handleOAuthConnections(req, res) {
     } catch {}
     return {
       clientId: row.client_id,
-      displayName,
+      displayName: approvedClientLabel(row.client_id) || displayName,
       persistent: true,
       lastRenewedAt: row.last_renewed_at ? new Date(row.last_renewed_at).toISOString() : null,
       activeTokenCount: Number(row.token_count) || 0
@@ -1280,8 +1301,8 @@ async function handleHealth(res) {
     publicBaseConfigured: Boolean(base),
     databaseConfigured,
     googleOAuthConfigured: Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET),
-    oauthClientModeConfigured: allowedList("MADA_OAUTH_CLIENT_IDS").length > 0 || CIMD_ENABLED,
-    oauthRedirectAllowlistConfigured: allowedList("MADA_OAUTH_REDIRECT_URIS").length > 0 || CIMD_ENABLED,
+    oauthClientModeConfigured: allowedList("MADA_OAUTH_CLIENT_IDS").length > 0 || CIMD_ENABLED || managedClients().length > 0,
+    oauthRedirectAllowlistConfigured: allowedList("MADA_OAUTH_REDIRECT_URIS").length > 0 || CIMD_ENABLED || managedClients().length > 0,
     oauthCimdEnabled: CIMD_ENABLED,
     domainChallengeConfigured: Boolean(process.env.OPENAI_APPS_CHALLENGE_TOKEN)
   };
