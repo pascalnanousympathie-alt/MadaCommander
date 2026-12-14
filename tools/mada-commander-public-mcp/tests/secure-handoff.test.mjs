@@ -25,14 +25,17 @@ test("only fixed official destinations; OTP never opens a new challenge",()=>{
  assert.equal(resolveDestination("github","__proto__"),null);
  assert.equal(resolveDestination("openai","key"),"https://platform.openai.com/api-keys");
 });
-test("static component has no free-text or secret form or external network permissions",()=>{
+test("static component has a bounded nonsecret command field but no secret form or external network permissions",()=>{
  const r=handoffResource().contents[0];assert.equal(r.uri,HANDOFF_URI);assert.equal(r.mimeType,HANDOFF_MIME);
  assert.deepEqual(r._meta.ui.csp,{connectDomains:[],resourceDomains:[],frameDomains:[]});
  const walk=(node)=>[node,...(node.childNodes||[]).flatMap(walk)];
  const nodes=walk(parse(r.text));
  assert.ok(nodes.some(n=>n.tagName==="select"));
  assert.equal(nodes.filter(n=>["form","textarea","iframe","object","embed"].includes(n.tagName)).length,0);
- const inputs=nodes.filter(n=>n.tagName==="input");assert.equal(inputs.length,1);assert.ok(inputs[0].attrs.some(a=>a.name==="type"&&a.value==="checkbox"));assert.ok(inputs[0].attrs.some(a=>a.name==="id"&&a.value==="portal-approve"));
+ const inputs=nodes.filter(n=>n.tagName==="input");assert.equal(inputs.length,3);
+ const attrs=n=>Object.fromEntries(n.attrs.map(a=>[a.name,a.value]));const fields=inputs.map(attrs);
+ assert.deepEqual(fields.map(a=>[a.id,a.type]).sort(),[["portal-approve","checkbox"],["portal-manual","text"],["portal-reconciled","checkbox"]]);
+ assert.equal(fields.find(a=>a.id==="portal-manual").maxlength,"180");assert.ok(fields.every(a=>a.autocomplete==="off"&&!Object.hasOwn(a,"name")));
  assert.ok(nodes.filter(n=>n.tagName==="button").every(n=>n.attrs.some(a=>a.name==="type"&&a.value==="button")));
  assert.ok(nodes.filter(n=>n.tagName==="script").every(n=>!n.attrs.some(a=>a.name==="src")));
 });
