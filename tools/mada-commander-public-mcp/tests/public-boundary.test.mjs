@@ -242,6 +242,23 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
   assert.equal(listed.body.result.tools.length, 190);
   assert.deepEqual(listed.body.result.tools.map(t => t.name), PUBLIC_TOOLS.map(t => t.name));
   assert.ok(listed.body.result.tools.every(t => t.outputSchema && t.outputSchema.type === "object"));
+  const supportUi = listed.body.result.tools.find(t => t.name === "mada_support");
+  const uiUri = supportUi._meta.ui.resourceUri;
+  assert.equal(uiUri, "ui://mada-commander/secure-action-center-v1.html");
+  assert.deepEqual(supportUi.securitySchemes, supportUi._meta.securitySchemes);
+  assert.equal(init.body.result.capabilities.resources.listChanged, false);
+  const uiList = await rpc({ jsonrpc: "2.0", id: 81, method: "resources/list" });
+  assert.equal(uiList.body.result.resources.length, 1);
+  assert.equal(uiList.body.result.resources[0].uri, uiUri);
+  const ui = await rpc({ jsonrpc: "2.0", id: 82, method: "resources/read", params: { uri: uiUri } });
+  assert.equal(ui.status, 200);
+  assert.equal(ui.body.result.contents[0].mimeType, "text/html;profile=mcp-app");
+  assert.match(ui.body.result.contents[0].text, /Mada Secure Action Center/);
+  assert.ok(ui.body.result.contents[0].text.includes(process.env.MADA_PUBLIC_BASE_URL + "/#connect"));
+  const forbiddenResource = await rpc({ jsonrpc: "2.0", id: 83, method: "resources/read", params: { uri: "file:///etc/passwd" } });
+  assert.equal(forbiddenResource.body.error.code, -32002);
+  const unauthSupport = await rpc({ jsonrpc: "2.0", id: 84, method: "tools/call", params: { name: "mada_support", arguments: {} } });
+  assert.equal(unauthSupport.status, 401);
 
   const resourceMeta = await fetch(process.env.MADA_PUBLIC_BASE_URL + "/.well-known/oauth-protected-resource");
   assert.equal(resourceMeta.status, 200);

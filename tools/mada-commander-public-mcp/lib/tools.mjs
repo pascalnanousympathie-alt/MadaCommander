@@ -614,7 +614,7 @@ export async function executePublicTool(name, args, principal) {
     if(!validateExtra(name,args)) return fail("Invalid arguments for "+name);
     const op=name.slice(5);
     if(op==="support"){
-      const support="Check mada_agent_status, then mada_list_projects. If offline check local pairing and heartbeat. Poll mada_job_status for queued work. Use mada_usage to check your UTC month or mada_history to review calls. Never share credentials.";
+      const support="Open Mada Secure Action Center (if the client supports MCP Apps), or use the official account site for Google sign-in and device management. Never enter passwords, OTPs, API keys or pairing codes into chat or tool inputs. Check mada_agent_status, then mada_list_projects. If offline check local pairing and heartbeat. Poll mada_job_status for queued work; never automatically replay an uncertain job. Use mada_usage for quota or mada_history for recent calls.";
       return asResult({support},support);
     }
     if(op==="usage"||op==="history"){
