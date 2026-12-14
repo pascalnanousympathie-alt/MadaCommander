@@ -32,7 +32,7 @@ test("action center resource contains only fixed official links and no secret ca
  assert.doesNotMatch(resource.text,/<(?:textarea|form|iframe)\b/i);
  assert.doesNotMatch(resource.text,/\b(?:fetch|XMLHttpRequest|localStorage|sessionStorage|document\.cookie)\b/);
  const script=resource.text.match(/<script>([\s\S]+)<\/script>/)[1];
- const config=JSON.parse(resource.text.match(/<script id="mada-config" type="application\/json">([\s\S]+)<\/script>/)[1]);
+ const config=JSON.parse(resource.text.match(/<script id="mada-config" type="application\/json">([^<]*)<\/script>/)[1]);
  assert.equal(config.routes.github.routes.reset,"https://github.com/password_reset");
  assert.equal(config.routes.google.routes.reset,"https://accounts.google.com/signin/recovery");
  assert.ok(Object.values(config.routes).every(p=>Object.values(p.routes).every(u=>new URL(u).protocol==="https:")));
@@ -64,7 +64,7 @@ test("panel host bridge calls only status and fixed user-requested follow-up",as
  for(const id of ["reason","provider","guide","destination","status","clear","refresh","resume","account","devices","job-check","job-info","acknowledged","mada-config"]){
   elements.set(id,{value:id==="provider"?"mada":"agent",textContent:"",disabled:true,checked:false,hidden:false,href:"https://mada.example/#connect",handlers:{},removeAttribute(key){delete this[key]},addEventListener(type,fn){this.handlers[type]=fn}});
  }
- elements.get("mada-config").textContent=resource.match(/<script id="mada-config" type="application\/json">([\s\S]+)<\/script>/)[1];
+ elements.get("mada-config").textContent=resource.match(/<script id="mada-config" type="application\/json">([^<]*)<\/script>/)[1];
  const context={window:mockWindow,document:{getElementById:id=>elements.get(id)},setTimeout,clearTimeout,URL};
  const script=resource.match(/<script>([\s\S]+)<\/script>/)[1];
  vm.runInNewContext(script,context);
