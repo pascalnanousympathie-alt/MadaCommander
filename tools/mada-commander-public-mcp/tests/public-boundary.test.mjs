@@ -147,6 +147,8 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
   const oldBase = process.env.MADA_PUBLIC_BASE_URL;
   const oldMode = process.env.NODE_ENV;
   const oldChallenge = process.env.OPENAI_APPS_CHALLENGE_TOKEN;
+  const oldHandoff=process.env.MADA_SECURE_HANDOFF_ENABLED;
+  delete process.env.MADA_SECURE_HANDOFF_ENABLED;
   const server = createServer((req, res) => {
     handleRequest(req, res).catch(() => {
       if (!res.headersSent) { res.writeHead(500); res.end(); } else res.end();
@@ -162,6 +164,7 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
     if (oldBase === undefined) delete process.env.MADA_PUBLIC_BASE_URL; else process.env.MADA_PUBLIC_BASE_URL = oldBase;
     if (oldMode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = oldMode;
     if (oldChallenge === undefined) delete process.env.OPENAI_APPS_CHALLENGE_TOKEN; else process.env.OPENAI_APPS_CHALLENGE_TOKEN = oldChallenge;
+    if(oldHandoff===undefined)delete process.env.MADA_SECURE_HANDOFF_ENABLED;else process.env.MADA_SECURE_HANDOFF_ENABLED=oldHandoff;
   });
 
   async function rpc(message, url = process.env.MADA_PUBLIC_BASE_URL + "/mcp") {
@@ -242,6 +245,38 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
   assert.equal(listed.body.result.tools.length, 190);
   assert.deepEqual(listed.body.result.tools.map(t => t.name), PUBLIC_TOOLS.map(t => t.name));
   assert.ok(listed.body.result.tools.every(t => t.outputSchema && t.outputSchema.type === "object"));
+  const supportUi = listed.body.result.tools.find(t => t.name === "mada_support");
+  const uiUri = supportUi._meta.ui.resourceUri;
+  assert.equal(uiUri, "ui://mada-commander/secure-action-center-v1.html");
+  assert.deepEqual(supportUi.securitySchemes, supportUi._meta.securitySchemes);
+  assert.deepEqual(supportUi.inputSchema.required, []);
+  assert.deepEqual(Object.keys(supportUi.inputSchema.properties), ["reason","provider","jobId"]);
+  assert.deepEqual(PUBLIC_TOOLS.find(t=>t.name==="mada_support").inputSchema.properties, {});
+  assert.equal(listed.body.result.tools.find(t=>t.name==="mada_job_status").inputSchema.properties.metadataOnly.type, "boolean");
+  assert.equal(PUBLIC_TOOLS.find(t=>t.name==="mada_job_status").inputSchema.properties.metadataOnly, undefined);
+  assert.equal(init.body.result.capabilities.resources.listChanged, false);
+  const uiList = await rpc({ jsonrpc: "2.0", id: 81, method: "resources/list" });
+  assert.equal(uiList.body.result.resources.length, 1);
+  assert.equal(uiList.body.result.resources[0].uri, uiUri);
+  const ui = await rpc({ jsonrpc: "2.0", id: 82, method: "resources/read", params: { uri: uiUri } });
+  assert.equal(ui.status, 200);
+  assert.equal(ui.body.result.contents[0].mimeType, "text/html;profile=mcp-app");
+  assert.match(ui.body.result.contents[0].text, /Mada Secure Action Center/);
+  assert.ok(ui.body.result.contents[0].text.includes(process.env.MADA_PUBLIC_BASE_URL + "/#connect"));
+  const forbiddenResource = await rpc({ jsonrpc: "2.0", id: 83, method: "resources/read", params: { uri: "file:///etc/passwd" } });
+  assert.equal(forbiddenResource.body.error.code, -32002);
+  const unauthSupport = await rpc({ jsonrpc: "2.0", id: 84, method: "tools/call", params: { name: "mada_support", arguments: {} } });
+  assert.equal(unauthSupport.status, 401);
+  const off=await rpc({jsonrpc:"2.0",id:85,method:"tools/call",params:{name:"mada_action_handoff",arguments:{action:"begin"}}});
+  assert.equal(off.body.result.isError,true);
+  process.env.MADA_SECURE_HANDOFF_ENABLED="YES";
+  const enabled=await rpc({jsonrpc:"2.0",id:86,method:"tools/list",params:{}});
+  assert.equal(enabled.body.result.tools.length,191);
+  const handoff=enabled.body.result.tools.find(t=>t.name==="mada_action_handoff");
+  assert.equal(handoff.annotations.readOnlyHint,false);
+  assert.deepEqual(handoff.securitySchemes[0].scopes,["mada:workspace"]);
+  assert.equal((await rpc({jsonrpc:"2.0",id:87,method:"tools/call",params:{name:"mada_action_handoff",arguments:{action:"begin"}}})).status,401);
+  delete process.env.MADA_SECURE_HANDOFF_ENABLED;
 
   const resourceMeta = await fetch(process.env.MADA_PUBLIC_BASE_URL + "/.well-known/oauth-protected-resource");
   assert.equal(resourceMeta.status, 200);

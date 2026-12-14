@@ -6,6 +6,7 @@ import { query, closePool, databaseConfigured } from "../lib/db.mjs";
 import { hashToken, randomToken, pkceChallenge, REQUIRED_SCOPE } from "../lib/security.mjs";
 import { admit, usage } from "../lib/plans.mjs";
 import { handleRequest } from "../api/router.mjs";
+import { completeGoogleHandoff, pendingGoogleHandoff } from "../lib/secure-handoff.mjs";
 
 if (!databaseConfigured) {
   console.error("Refusing tenant-isolation test: MADA_COMMANDER_DATABASE_URL is not configured.");
@@ -43,6 +44,7 @@ const googleSubA = marker + ":A";
 const googleSubB = marker + ":B";
 const rateKeys = [
   "mcp-tool:" + userA, "mcp-tool:" + userB, "web-jobs:" + userA, "web-jobs:" + userB,
+  "action-handoff-begin:" + userA, "action-handoff-begin:" + userB, "google-start:127.0.0.1", "google-start:::ffff:127.0.0.1",
   "oauth-token:" + fixtureAddress, "oauth-revoke:" + fixtureAddress,
   "pair-code:" + userA, "pair-code:" + userB,
   "account-delete:" + userA, "account-delete:" + userB,
@@ -248,6 +250,86 @@ try {
   const aStatus = await rpc(accessA, "mada_job_status", { jobId });
   assert.equal(aStatus.body.result.structuredContent.status, "succeeded");
   assert.equal(aStatus.body.result.structuredContent.result.branch, "main");
+  const statusOnly = await rpc(accessA,"mada_job_status",{jobId,metadataOnly:true});
+  assert.equal(statusOnly.body.result.structuredContent.status,"succeeded");
+  assert.equal(statusOnly.body.result.structuredContent.result,null);
+  assert.equal(statusOnly.body.result.structuredContent.error,"");
+  assert.ok(!JSON.stringify(statusOnly.body).includes("a1b2c3d"));
+  const foreignStatusOnly = await rpc(accessB,"mada_job_status",{jobId,metadataOnly:true});
+  assert.equal(foreignStatusOnly.body.result.isError,true);
+  assert.equal(foreignStatusOnly.body.result.content[0].text,"Job not found.");
+  assert.equal((await rpc(accessA,"mada_job_status",{jobId,metadataOnly:"true"})).body.result.isError,true);
+  assert.equal((await rpc(accessA,"mada_support",{reason:"reset",provider:"github",jobId})).body.result.isError,false);
+  for(const args of [{provider:"https://example.invalid"},{jobId:"invalid"},{password:"fixture-not-a-real-secret"},{reason:"arbitrary"}]){
+    assert.equal((await rpc(accessA,"mada_support",args)).body.result.isError,true);
+  }
+  pass("secure action context validates closed fields and owner-scoped status-only reads");
+
+  // Candidate-only actual PostgreSQL request lifecycle. The completion function
+  // receives synthetic verified userinfo; no Google login or secret is fabricated.
+  const handoffEnv=Object.fromEntries(["MADA_SECURE_HANDOFF_ENABLED","GOOGLE_OAUTH_CLIENT_ID","GOOGLE_OAUTH_CLIENT_SECRET"].map(key=>[key,process.env[key]]));
+  try {
+    process.env.MADA_SECURE_HANDOFF_ENABLED="YES";
+    process.env.GOOGLE_OAUTH_CLIENT_ID="fixture-only";
+    process.env.GOOGLE_OAUTH_CLIENT_SECRET="fixture-only";
+    const begin=await rpc(accessA,"mada_action_handoff",{action:"begin",jobId});
+    assert.equal(begin.body.result.isError,false);
+    const request=begin.body.result.structuredContent;
+    assert.equal(request.status,"pending");assert.equal(request.jobId,jobId);
+    assert.equal(new URL(request.url).origin,base);
+    assert.equal(new URL(request.url).searchParams.get("request_id"),request.requestId);
+    const statusArgs={action:"status",requestId:request.requestId};
+    assert.equal((await rpc(accessB,"mada_action_handoff",statusArgs)).body.result.isError,true);
+    assert.equal((await rpc(accessB,"mada_action_handoff",{action:"begin",jobId})).body.result.isError,true);
+    const otherAccess=randomToken(32);
+    await query("INSERT INTO mada_oauth_access_tokens(token_hash,user_id,client_id,scope,resource,expires_at) VALUES($1,$2,$3,$4,$5,now()+interval '10 minutes')",
+      [hashToken(otherAccess),userA,"tenant-other-client",[REQUIRED_SCOPE],base]);
+    assert.equal((await rpc(otherAccess,"mada_action_handoff",statusArgs)).body.result.isError,true);
+    const client=await pendingGoogleHandoff(request.requestId,base,query);assert.equal(client,"tenant-test-client");
+    // Verify the actual browser start and callback boundary without contacting Google.
+    const start=await fetch(request.url,{redirect:"manual",signal:AbortSignal.timeout(5000)});
+    assert.equal(start.status,302);
+    const google=new URL(start.headers.get("location"));
+    assert.equal(google.origin,"https://accounts.google.com");
+    const oauthState=google.searchParams.get("state");
+    const cookie=start.headers.get("set-cookie");
+    assert.ok(cookie?.includes("HttpOnly")&&cookie.includes("SameSite=Lax"));
+    const stateRow=await query("SELECT action_browser_hash FROM mada_google_states WHERE state_hash=$1 AND purpose='action_google'",[hashToken(oauthState)]);
+    assert.equal(stateRow.rowCount,1);
+    assert.ok(stateRow.rows[0].action_browser_hash);
+    const callback=base+"/oauth/google/callback?state="+encodeURIComponent(oauthState)+"&code=fixture-only";
+    assert.equal((await fetch(callback,{redirect:"manual",signal:AbortSignal.timeout(5000)})).status,400);
+    assert.equal((await fetch(base+"/oauth/google/callback?state="+request.requestId+"&code=fixture-only",{headers:{cookie:cookie.split(";")[0]},redirect:"manual",signal:AbortSignal.timeout(5000)})).status,400);
+    assert.equal((await query("SELECT 1 FROM mada_google_states WHERE state_hash=$1",[hashToken(oauthState)])).rowCount,1);
+    await query("DELETE FROM mada_google_states WHERE state_hash=$1 AND purpose='action_google'",[hashToken(oauthState)]);
+    const wrongHash=hashToken(randomToken(32)),rightHash=hashToken(randomToken(32));
+    assert.equal(await completeGoogleHandoff(request.requestId,{sub:googleSubB,email_verified:true},client,base,wrongHash,query),false);
+    assert.equal(await completeGoogleHandoff(request.requestId,{sub:googleSubA,email_verified:false},client,base,wrongHash,query),false);
+    assert.equal(await completeGoogleHandoff(request.requestId,{sub:googleSubA,email_verified:true},client,base,rightHash,query),true);
+    assert.equal(await completeGoogleHandoff(request.requestId,{sub:googleSubA,email_verified:true},client,base,wrongHash,query),false);
+    assert.equal((await rpc(accessA,"mada_action_handoff",statusArgs)).body.result.structuredContent.status,"verified");
+    assert.equal((await query("SELECT user_id FROM mada_web_sessions WHERE token_hash=$1",[rightHash])).rows[0].user_id,userA);
+    assert.equal((await query("SELECT 1 FROM mada_web_sessions WHERE token_hash=$1",[wrongHash])).rowCount,0);
+    const cancelled=(await rpc(accessA,"mada_action_handoff",{action:"begin"})).body.result.structuredContent;
+    assert.equal((await rpc(accessB,"mada_action_handoff",{action:"cancel",requestId:cancelled.requestId})).body.result.isError,true);
+    assert.equal((await rpc(accessA,"mada_action_handoff",{action:"cancel",requestId:cancelled.requestId})).body.result.structuredContent.status,"cancelled");
+    assert.equal(await pendingGoogleHandoff(cancelled.requestId,base,query),null);
+    assert.equal(await completeGoogleHandoff(cancelled.requestId,{sub:googleSubA,email_verified:true},client,base,wrongHash,query),false);
+    const expired=(await rpc(accessA,"mada_action_handoff",{action:"begin"})).body.result.structuredContent;
+    await query("UPDATE mada_google_states SET expires_at=now()-interval '1 minute' WHERE state_hash=$1",[hashToken(expired.requestId)]);
+    assert.equal((await rpc(accessA,"mada_action_handoff",{action:"status",requestId:expired.requestId})).body.result.structuredContent.status,"expired");
+    assert.equal(await pendingGoogleHandoff(expired.requestId,base,query),null);
+    assert.equal(await completeGoogleHandoff(expired.requestId,{sub:googleSubA,email_verified:true},client,base,wrongHash,query),false);
+    assert.equal((await rpc(accessA,"mada_action_handoff",{action:"begin",password:"fixture-only"})).body.result.isError,true);
+    const revoked=(await rpc(otherAccess,"mada_action_handoff",{action:"begin"})).body.result.structuredContent;
+    await query("DELETE FROM mada_oauth_access_tokens WHERE token_hash=$1",[hashToken(otherAccess)]);
+    assert.equal(await pendingGoogleHandoff(revoked.requestId,base,query),null);
+    assert.equal(await completeGoogleHandoff(revoked.requestId,{sub:googleSubA,email_verified:true},"tenant-other-client",base,wrongHash,query),false);
+    assert.equal((await rpc(otherAccess,"mada_action_handoff",{action:"status",requestId:revoked.requestId})).status,401);
+    pass("private Google handoff is owner/client/job bound, one-time, expiring, cancelable and revocation-aware");
+  } finally {
+    for(const [key,value] of Object.entries(handoffEnv))if(value===undefined)delete process.env[key];else process.env[key]=value;
+  }
   const bStatus = await rpc(accessB, "mada_job_status", { jobId });
   assert.equal(bStatus.body.result.isError, true);
   pass("only the owning agent can complete a job and only its owner can read results");

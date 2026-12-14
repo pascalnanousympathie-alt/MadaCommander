@@ -1,4 +1,5 @@
 import { extraByName, extraTools, validateExtra } from "./catalog.mjs";
+import { validSupportContext } from "./secure-action-center.mjs";
 import { usage } from "./plans.mjs";
 import { redactSensitiveStructured } from "./security.mjs";
 import crypto from "node:crypto";
@@ -611,10 +612,10 @@ export async function executePublicTool(name, args, principal) {
 
   if (extraByName.has(name)) {
     const fail = text => ({isError:true,content:[{type:"text",text}]});
-    if(!validateExtra(name,args)) return fail("Invalid arguments for "+name);
+    if(!(name === "mada_support" ? validSupportContext(args) : validateExtra(name,args))) return fail("Invalid arguments for "+name);
     const op=name.slice(5);
     if(op==="support"){
-      const support="Check mada_agent_status, then mada_list_projects. If offline check local pairing and heartbeat. Poll mada_job_status for queued work. Use mada_usage to check your UTC month or mada_history to review calls. Never share credentials.";
+      const support="Open Mada Secure Action Center if supported. Use only official provider authentication or recovery screens; never put passwords, OTPs, API keys or pairing codes in chat. The optional provider and reason guide the user, not grant permission. For an existing job, use mada_job_status with metadataOnly:true to verify status without reading output; never automatically replay an uncertain job. Check mada_agent_status and mada_list_projects for connectivity, mada_usage for quota, or mada_history for recent calls.";
       return asResult({support},support);
     }
     if(op==="usage"||op==="history"){
@@ -681,8 +682,22 @@ export async function executePublicTool(name, args, principal) {
       return asResult(data, "Diagnostic queued for " + project.rows[0].label + ". Use mada_job_status with jobId " + jobId + " to check progress.");
     }
     case "mada_job_status": {
+      if (args?.metadataOnly !== undefined && (typeof args.metadataOnly !== "boolean" || Object.keys(args).some(key=>!["jobId","metadataOnly"].includes(key)) || typeof args.jobId !== "string")) {
+        return { content: [{ type: "text", text: "Invalid status mode." }], isError: true };
+      }
       const jobId = String(args?.jobId || "");
-      if (!/^[0-9a-f-]{36}$/i.test(jobId)) {
+      if (args?.metadataOnly === true && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(jobId)) {
+        // Keep job result, request arguments and error text outside this read-only response.
+        const r = await query(
+          "SELECT j.id,j.project_id,p.label,CASE WHEN j.profile='run_task' AND j.request->>'kind'='shell' THEN 'run_shell' WHEN j.profile='run_task' AND j.request->>'kind'='command' THEN 'run_command' ELSE j.profile END AS profile,j.status FROM mada_public_jobs j JOIN mada_public_projects p ON p.agent_id=j.agent_id AND p.project_id=j.project_id JOIN mada_public_agents a ON a.id=j.agent_id WHERE j.id=$1 AND j.user_id=$2 AND a.user_id=$2 LIMIT 1",
+          [jobId, principal.userId]
+        );
+        if (!r.rowCount) return { content: [{ type: "text", text: "Job not found." }], isError: true };
+        const j = r.rows[0];
+        const data = { jobId:j.id, projectId:j.project_id, projectName:j.label, profile:j.profile, status:j.status, result:null, error:"" };
+        return asResult(data,"Job status: " + data.status + ". No job output requested.");
+      }
+      if (args?.metadataOnly === true || !/^[0-9a-f-]{36}$/i.test(jobId)) {
         return { content: [{ type: "text", text: "Invalid job ID." }], isError: true };
       }
       const r = await query(

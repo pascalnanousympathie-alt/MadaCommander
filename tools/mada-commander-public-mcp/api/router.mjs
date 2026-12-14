@@ -17,6 +17,8 @@ import {
   safeEqual, setSecurityHeaders
 } from "../lib/security.mjs";
 import { PUBLIC_TOOLS, authChallenge, executePublicTool } from "../lib/tools.mjs";
+import { ACTION_CENTER_URI, actionCenterTools, actionCenterDescriptor, actionCenterResource } from "../lib/secure-action-center.mjs";
+import { ACTION_HANDOFF_TOOL, actionHandoffTool, secureHandoffEnabled, executeActionHandoff, pendingGoogleHandoff, completeGoogleHandoff } from "../lib/secure-handoff.mjs";
 import { additionalCimdClient, additionalCimdEnabled, additionalCimdRedirect, additionalCimdRedirectMatches, managedClient, managedClients, managedRedirectAllowed, clientDisabled, approvedClientLabel } from "../lib/oauth-client-compat.mjs";
 
 const COOKIE_NAME = "mada_commander_session";
@@ -63,6 +65,13 @@ function clearSessionCookie(res, base) {
   res.setHeader("Set-Cookie", COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" + secure);
 }
 
+function actionCookieName(base) {
+  return new URL(base).protocol === "https:" ? "__Host-mada-action-state" : "mada-action-state";
+}
+function actionCookie(base, value, maxAge=600) {
+  return actionCookieName(base)+"="+encodeURIComponent(value)+"; Path=/; HttpOnly; SameSite=Lax; Max-Age="+maxAge+
+    (new URL(base).protocol==="https:"?"; Secure":"");
+}
 async function readBody(req) {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === "string" || Buffer.isBuffer(req.body)) {
@@ -382,21 +391,35 @@ async function handleMcp(req, res, url) {
     const protocolVersion = KNOWN_PROTOCOLS.includes(requested) ? requested : "2025-06-18";
     return send(res, 200, mcpResult(body.id, {
       protocolVersion,
-      capabilities: { tools: { listChanged: false } },
+      capabilities: { tools: { listChanged: false }, resources: { listChanged: false, subscribe: false } },
       serverInfo: { name: "mada-commander-public", version: "0.1.0" },
       instructions: "Mada Commander only works on projects registered by the signed-in user's own paired local agent. mada_run_command supports an explicit allowlist of command executables with separately passed arguments and no shell parsing; the commands can still modify files or use the paired user's network permissions. Full shell and optional interactive sessions have device permissions. Never include credentials in inputs. The registered workspace is the starting directory, not a sandbox."
     }));
   }
   if (body.method === "ping") return send(res, 200, mcpResult(body.id, {}));
   if (body.method === "tools/list") {
-    return send(res, 200, mcpResult(body.id, { tools: PUBLIC_TOOLS }));
+    return send(res, 200, mcpResult(body.id, { tools: [...actionCenterTools(PUBLIC_TOOLS), ...(secureHandoffEnabled() ? [actionHandoffTool] : [])] }));
+  }
+  // The only discoverable resource is public static UI; no account data or credentials.
+  if (body.method === "resources/list") {
+    return send(res, 200, mcpResult(body.id, { resources: [actionCenterDescriptor()] }));
+  }
+  if (body.method === "resources/templates/list") {
+    return send(res, 200, mcpResult(body.id, { resourceTemplates: [] }));
+  }
+  if (body.method === "resources/read") {
+    if (body.params?.uri !== ACTION_CENTER_URI) {
+      return send(res, 200, mcpError(body.id, -32002, "Resource not found."));
+    }
+    return send(res, 200, mcpResult(body.id, { contents: [actionCenterResource(getPublicBase(), {handoffEnabled:secureHandoffEnabled()})] }));
   }
   if (body.method !== "tools/call") {
     return send(res, 200, mcpError(body.id, -32601, "Method not found."));
   }
 
   const name = body.params?.name;
-  const known = PUBLIC_TOOLS.find(t => t.name === name);
+  const handoff = name === ACTION_HANDOFF_TOOL && secureHandoffEnabled();
+  const known = handoff ? actionHandoffTool : PUBLIC_TOOLS.find(t => t.name === name);
   if (!known) {
     return send(res, 200, mcpResult(body.id, {
       content: [{ type: "text", text: "Unknown public Mada Commander tool." }], isError: true
@@ -431,7 +454,13 @@ async function handleMcp(req, res, url) {
     if (!await admit(auth.principal.userId,name)) {
       return send(res,200,mcpResult(body.id,{isError:true,content:[{type:"text",text:"Free monthly quota reached. Check mada_usage for the UTC reset date. Pro costs $10/month."}]}));
     }
-    const result = await executePublicTool(name, body.params?.arguments || {}, auth.principal);
+    const args = body.params?.arguments || {};
+    if (handoff && args.action === "begin" && !await rateLimit("action-handoff-begin:" + auth.principal.userId, 6, 600)) {
+      return send(res,200,mcpResult(body.id,{isError:true,content:[{type:"text",text:"Verification rate limit reached. Use the current request or try again later."}]}));
+    }
+    const result = handoff
+      ? await executeActionHandoff(args,auth.principal,base,query,{providerReady:Boolean(process.env.GOOGLE_OAUTH_CLIENT_ID && process.env.GOOGLE_OAUTH_CLIENT_SECRET && process.env.MADA_PUBLIC_BASE_URL)})
+      : await executePublicTool(name,args,auth.principal);
     return send(res, 200, mcpResult(body.id, result));
   } catch (error) {
     console.error("Mada Commander tool failure:", String(error.code || "TOOL_ERROR"));
@@ -518,8 +547,14 @@ async function handleGoogleStart(req, res, url) {
   }
   const rateAllowed = await traceOAuthStep(req, "google-start", "rate_limit", () => rateLimit(requesterKey(req, "google-start"), 10, 900));
   if (!rateAllowed) return jsonError(res, 429, "rate_limited");
-  const purpose = url.searchParams.get("purpose") === "mcp" ? "mcp" : "dashboard";
-  const transactionId = url.searchParams.get("transaction_id") || null;
+  const requestedPurpose = url.searchParams.get("purpose");
+  const purpose = requestedPurpose === "mcp" ? "mcp" : requestedPurpose === "action" ? "action_google" : "dashboard";
+  const transactionId = purpose === "action_google" ? url.searchParams.get("request_id") : url.searchParams.get("transaction_id") || null;
+  if (purpose === "action_google") {
+    if (!secureHandoffEnabled()) return jsonError(res,404,"not_found");
+    const clientId=await pendingGoogleHandoff(transactionId,getPublicBase(),query);
+    if (!clientId || clientDisabled(clientId,CIMD_ENABLED)) return jsonError(res,410,"invalid_request","Verification expired, cancelled or no longer authorized.");
+  }
   if (purpose === "mcp") {
     const txn = await traceOAuthStep(req, "google-start", "authorization_request_lookup", () =>
       query("SELECT transaction_id FROM mada_oauth_authorization_requests WHERE transaction_id = $1 AND expires_at > now() LIMIT 1", [transactionId])
@@ -527,11 +562,21 @@ async function handleGoogleStart(req, res, url) {
     if (!txn.rowCount) return jsonError(res, 400, "invalid_request", "The authorization request expired. Start the connection again.");
   }
   const state = randomToken(32);
-  await traceOAuthStep(req, "google-start", "google_state_insert", () => query(
-    "INSERT INTO mada_google_states (state_hash, purpose, transaction_id, expires_at) VALUES ($1,$2,$3,now() + interval '15 minutes')",
-    [hashToken(state), purpose, transactionId]
-  ));
   const base = getPublicBase();
+  let browserNonce=null;
+  if (purpose === "action_google") {
+    browserNonce=randomToken(32);
+    await traceOAuthStep(req,"google-start","action_google_state_insert",()=>query(
+      "INSERT INTO mada_google_states(state_hash,purpose,transaction_id,expires_at,action_browser_hash) VALUES($1,'action_google',$2,now()+interval '10 minutes',$3)",
+      [hashToken(state),transactionId,hashToken(browserNonce)]
+    ));
+  } else {
+    // Existing normal Google flows work even before the optional candidate migration.
+    await traceOAuthStep(req, "google-start", "google_state_insert", () => query(
+      "INSERT INTO mada_google_states (state_hash, purpose, transaction_id, expires_at) VALUES ($1,$2,$3,now() + interval '15 minutes')",
+      [hashToken(state), purpose, transactionId]
+    ));
+  }
   const redirectUri = base + "/oauth/google/callback";
   const google = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   google.searchParams.set("client_id", process.env.GOOGLE_OAUTH_CLIENT_ID);
@@ -541,7 +586,7 @@ async function handleGoogleStart(req, res, url) {
   google.searchParams.set("state", state);
   google.searchParams.set("include_granted_scopes", "true");
   google.searchParams.set("prompt", "select_account");
-  return redirect(res, google.toString());
+  return redirect(res, google.toString(), browserNonce?{"Set-Cookie":actionCookie(base,browserNonce)}:{});
 }
 
 async function handleGoogleCallback(req, res, url) {
@@ -550,13 +595,26 @@ async function handleGoogleCallback(req, res, url) {
   const state = url.searchParams.get("state") || "";
   const googleCode = url.searchParams.get("code") || "";
   if (!state || !googleCode || url.searchParams.get("error")) return jsonError(res, 400, "access_denied", "Google sign-in was cancelled or failed.");
-  const stateResult = await query(
-    "DELETE FROM mada_google_states WHERE state_hash = $1 AND expires_at > now() RETURNING purpose, transaction_id",
+  const base = getPublicBase();
+  let stateResult = await query(
+    "DELETE FROM mada_google_states WHERE state_hash = $1 AND expires_at > now() AND purpose IN ('dashboard','mcp') RETURNING purpose, transaction_id",
     [hashToken(state)]
   );
-  if (!stateResult.rowCount) return jsonError(res, 400, "invalid_request", "The sign-in session expired. Start again.");
+  if (!stateResult.rowCount && secureHandoffEnabled()) {
+    // The request ID itself can never be used as an OAuth state. The callback
+    // needs the browser-only nonce set at the official start endpoint.
+    let nonce="";
+    try {nonce=parseCookies(req.headers.cookie)[actionCookieName(base)]||"";} catch {}
+    if(nonce && nonce.length<=128){
+      stateResult=await query(
+        "DELETE FROM mada_google_states WHERE state_hash=$1 AND purpose='action_google' AND expires_at>now() AND action_browser_hash=$2 RETURNING purpose,transaction_id",
+        [hashToken(state),hashToken(nonce)]
+      );
+      if(stateResult.rowCount)res.setHeader("Set-Cookie",actionCookie(base,"",0));
+    }
+  }
+  if (!stateResult.rowCount) return jsonError(res, 400, "invalid_request", "The sign-in session expired or does not belong to this browser. Start again.");
   const stateRow = stateResult.rows[0];
-  const base = getPublicBase();
   const redirectUri = base + "/oauth/google/callback";
   const tokenResponse = await traceOAuthStep(req, "google-callback", "google_token_exchange", () => fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -582,6 +640,16 @@ async function handleGoogleCallback(req, res, url) {
   const profile = await profileResponse.json().catch(() => ({}));
   if (!profileResponse.ok || !profile.sub || !profile.email || profile.email_verified !== true) {
     return jsonError(res, 403, "access_denied", "A verified Google email is required.");
+  }
+  if (stateRow.purpose === "action_google") {
+    const clientId=await pendingGoogleHandoff(stateRow.transaction_id,base,query);
+    if (!clientId || clientDisabled(clientId,CIMD_ENABLED)) return jsonError(res,410,"invalid_request","Verification expired, cancelled or no longer authorized.");
+    const sessionToken=randomToken(32);
+    const verified=await completeGoogleHandoff(stateRow.transaction_id,profile,clientId,base,hashToken(sessionToken),query);
+    if (!verified) return html(res,403,"<!doctype html><meta charset=utf-8><title>Verification refused</title><p>Choose the Google account already linked to your Mada Commander account. No verification was completed.</p>");
+    setSessionCookie(res,sessionToken,base);
+    res.setHeader("Set-Cookie",[res.getHeader("Set-Cookie"),actionCookie(base,"",0)]);
+    return html(res,200,"<!doctype html><meta charset=utf-8><title>Account verified</title><p>Mada account verified. Return to your assistant and check the verification status. No command was executed.</p>");
   }
   const userId = crypto.randomUUID();
   const user = await query(
