@@ -10,6 +10,8 @@ test("only the existing connection help gains UI metadata and schemas are preser
  assert.deepEqual(result[1].inputSchema,tools[1].inputSchema);
  assert.deepEqual(result[1].annotations,tools[1].annotations);
  assert.equal(result[1]._meta.ui.resourceUri,HANDOFF_URI);
+ assert.equal(HANDOFF_URI,"ui://mada-commander/secure-interaction-v2.html");
+ assert.equal(result[1]._meta["openai/outputTemplate"],HANDOFF_URI);
  assert.equal(tools[1]._meta,undefined);
 });
 test("only fixed official destinations; OTP never opens a new challenge",()=>{
@@ -60,4 +62,27 @@ test("browser selection, explicit retry, cancel, reset and completion with synth
  handlers["reset:click"]();assert.equal(nodes.service.value,"current");assert.ok(nodes.open.disabled);
  const completion=handlers["done:click"]();assert.equal(pending[0].method,"ui/message");assert.ok(Array.isArray(pending[0].params.content));assert.equal(pending[0].params.content.length,1);assert.match(pending[0].params.content[0].text,/sans lire ni demander de secret/);await respond({});await completion;
  assert.match(nodes.message.textContent,/non encore vérifiée/);
+});
+
+test("host bridge uses a bounded long tool deadline and ignores unrelated host messages",async()=>{
+ const ids=["service","method","message","target","open","retry","done","cancel","reset","portal-load","portal-target","portal-command","portal-manual","portal-manual-row","portal-timeout","portal-preview","portal-approve","portal-send","portal-check","portal-new","portal-reconciled","portal-reconcile-row","portal-status","portal-result"];
+ const nodes=Object.fromEntries(ids.map(id=>[id,{value:id==="portal-timeout"?"120000":id==="service"?"current":id==="method"?"login":"",textContent:"",checked:false,disabled:false,handlers:{},children:[],addEventListener(n,f){this.handlers[n]=f;},replaceChildren(){this.children=[];},appendChild(n){this.children.push(n);}}]));
+ const timers=[],sent=[];let listener;
+ const parent={postMessage(m){sent.push(m);}};
+ const win={parent,addEventListener(n,f){listener=f;}};
+ const script=handoffHtml().split("<script>")[1].split("</script>")[0];
+ vm.runInNewContext(script,{window:win,document:{getElementById:id=>nodes[id],createElement:()=>({value:"",textContent:""}),documentElement:{scrollHeight:300},body:{}},setTimeout(fn,ms){timers.push({fn,ms});return timers.length;},clearTimeout(){}});
+ assert.equal(timers[0].ms,15000);
+ const init=sent.find(m=>m.method==="ui/initialize");assert.equal(init.params.appInfo.version,"2.0.0");
+ listener({source:parent,data:{jsonrpc:"2.0",id:init.id,result:{protocolVersion:"2026-01-26",hostCapabilities:{}}}});
+ await Promise.resolve();await Promise.resolve();
+ const action=nodes["portal-load"].handlers.click();
+ const req=sent.find(m=>m.method==="tools/call");assert.equal(req.params.name,"mada_list_projects");
+ assert.equal(timers.at(-1).ms,120000);
+ listener({source:{},data:{jsonrpc:"2.0",id:req.id,result:{structuredContent:{projects:[]}}}});
+ assert.equal(nodes["portal-load"].disabled,true);
+ listener({source:parent,data:{jsonrpc:"2.0",id:req.id,result:{structuredContent:{projects:[]}}}});
+ await action;
+ assert.match(nodes["portal-status"].textContent,/Aucun projet connecté/);
+ assert.equal(sent.filter(m=>m.method==="tools/call").length,1);
 });

@@ -86,7 +86,7 @@ export function installCommandPortal(el,rpc,getHost,commands,parse){
   let r;
   // Use the host bridge. Do not route around a rejected host request.
   if(getHost()!==null)r=await rpc("tools/call",{name,arguments:args});
-  else if(typeof window.openai?.callTool==="function")r=await window.openai.callTool(name,args);
+  else if(typeof window!=="undefined"&&typeof window.openai?.callTool==="function")r=await window.openai.callTool(name,args);
   else throw Error("host unavailable");
   if(!r||r.isError===true||!r.structuredContent||typeof r.structuredContent!=="object")throw Error("tool rejected or missing result");
   return r.structuredContent;
@@ -117,6 +117,10 @@ export function installCommandPortal(el,rpc,getHost,commands,parse){
  send.addEventListener("click",async()=>{
   const args=payload();
   if(busy||job||uncertain||!args||!approve.checked||approval!==signature(args))return;
+  // A missing bridge is distinguishable from an ambiguous submission: no call is made.
+  if(getHost()===null&&(typeof window==="undefined"||typeof window.openai?.callTool!=="function")){
+   resetApproval();tell("Client interactif non connecté. Aucun ordre envoyé. Ouvrez le panneau dans un client MCP Apps compatible, puis confirmez de nouveau.");return;
+  }
   busy=true;resetApproval();result.textContent="";tell("Demande d’exécution envoyée au client MCP. Respectez toute confirmation du client.");
   try{
    const r=await call("mada_run_command",args);

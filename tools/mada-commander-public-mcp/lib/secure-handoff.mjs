@@ -1,7 +1,7 @@
 import { PORTAL_COMMANDS, commandPortalHtml, installCommandPortal, parsePortalCommand } from "./command-portal.mjs";
 // Public static UI; never receive or relay a credential.
 // Command actions are explicit user interactions using existing authorized MCP tools.
-export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v1.html";
+export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v2.html";
 export const HANDOFF_MIME = "text/html;profile=mcp-app";
 const MADA = "https://mada-commander-public-mcp.vercel.app/";
 export const DESTINATIONS = Object.freeze({
@@ -40,7 +40,10 @@ function browserMain(destinations,resolve,installPortal,commands,parse){
   function rpc(name,params){
     return new Promise((ok,fail)=>{
       const id=next++;
-      const timer=setTimeout(()=>{pending.delete(id);fail(new Error("timeout"));},8000);
+      // Tool admission can include host confirmation and a slow connection.
+      // A timeout never proves that an operation was not admitted.
+      const deadline=name==="tools/call"?120000:name==="ui/initialize"?15000:30000;
+      const timer=setTimeout(()=>{pending.delete(id);fail(new Error("timeout"));},deadline);
       pending.set(id,{ok,fail,timer});
       window.parent.postMessage({jsonrpc:"2.0",id,method:name,params},"*");
     });
@@ -96,7 +99,7 @@ function browserMain(destinations,resolve,installPortal,commands,parse){
   });
   render();
   installPortal(el,rpc,()=>host,commands,parse);
-  if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"1.0.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
+  if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"2.0.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
     if(!r||r.protocolVersion!=="2026-01-26")return;
     host=r.hostCapabilities||{};
     window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/initialized",params:{}},"*");
