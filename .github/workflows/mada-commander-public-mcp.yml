@@ -31,13 +31,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+          fetch-depth: 3
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
       - name: Confirm candidate implementation unchanged
         run: |
-          git diff --exit-code HEAD^ HEAD -- lib api agent.mjs package.json package-lock.json
-          test "$(git rev-parse HEAD^)" = "9235706b9424c92575d8654581ca1f4014282aa7"
+          git merge-base --is-ancestor 9235706b9424c92575d8654581ca1f4014282aa7 HEAD
+          git diff --exit-code 9235706b9424c92575d8654581ca1f4014282aa7 HEAD -- lib api agent.mjs package.json package-lock.json
       - name: Install locked dependencies
         run: npm ci --include=dev --no-audit --no-fund
       - name: Run isolated PostgreSQL terminal and tenant lifecycle
