@@ -28,6 +28,13 @@ main{max-width:900px;margin:auto;padding:56px 28px 72px;min-height:calc(100vh - 
 <div class="terminal"><p class="status">Pair once. This command starts the supervised agent and reconnects automatically when internet access returns.</p><div class="code" id="reconnectCommand"></div><div class="command-row"><button class="btn primary" type="button" id="copyReconnect">Copy connection command</button></div></div>
 <div class="meta"><span>Auto-reconnect while running · no reinstall</span><button class="btn" type="button" data-view="connect">First-time pairing</button></div>
 </section>
+<section class="card install" id="chatgptLink" style="margin-top:16px">
+<div class="terminal-head"><strong>03 · Connect ChatGPT</strong><span class="label">Private workspace app</span></div>
+<div class="terminal"><p class="status">Open ChatGPT and select your authorized Mada Commander app. Use the same account as your paired agent. The following endpoint identifies the stable service; copying it does not authorize access.</p>
+<div class="code" id="mcpEndpoint">https://mada-commander-public-mcp.vercel.app/mcp</div>
+<div class="command-row"><button class="btn primary" type="button" id="copyMcpEndpoint">Copy MCP endpoint</button><a class="btn" id="openChatGPT" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a></div></div>
+<div class="meta"><span>Authorization required · private app, not publicly listed</span><a class="btn" href="https://mada-commander-public-mcp.vercel.app/#devices">Manage connected applications</a></div>
+</section>
 </section>
 <section data-page="connect" id="connect" hidden><div class="page-title"><div class="kicker">Setup</div><h1>Connect your agent</h1></div><section class="card"><div class="row"><a class="btn primary disabled" id="login" href="#readiness" aria-disabled="true" tabindex="-1">Sign-in disabled until setup is complete</a><button class="btn hidden" id="logout" type="button">Sign out</button><span class="status warn" id="sessionStatus">Sign-in is disabled until setup is complete.</span></div></section><div class="grid">
 <section class="card"><h2>First-time pairing</h2><p>Already installed? Sign in, create a one-time code and run the pairing command. Pairing does not install the agent. Never share the code.</p><div class="code" id="pairPreview"></div><button class="btn" type="button" id="copyPairPreview">Copy pairing command</button><div class="row"><button class="btn primary" id="pairBtn" disabled>Create pairing code</button></div><div id="pairBlock" class="hidden"><p class="warn">This code expires shortly and can be used once.</p><div class="code" id="pairCode"></div><div class="row"><button class="btn" id="copyPair">Copy code</button></div><p>In the terminal where you installed the agent, run the command and paste your one-time code into the hidden prompt:</p><div class="code" id="pairCommand"></div><div class="row"><button class="btn" id="copyCommand">Copy command</button></div></div></section>
@@ -127,7 +134,7 @@ async function loadAgentRelease(){
   releaseStatus.className="status ok";
  }catch{releaseStatus.textContent="The agent download is not available yet. Do not use a different installer.";releaseStatus.className="status warn";}
 }
-for(const [button,field] of [["copyInstallUnix","installUnix"],["copyInstallWindows","installWindows"],["copyReconnect","reconnectCommand"],["copyStart","startCommand"],["copyPairPreview","pairPreview"],["copyProjectCommand","projectCommand"]]){
+for(const [button,field] of [["copyInstallUnix","installUnix"],["copyInstallWindows","installWindows"],["copyReconnect","reconnectCommand"],["copyStart","startCommand"],["copyPairPreview","pairPreview"],["copyProjectCommand","projectCommand"],["copyMcpEndpoint","mcpEndpoint"]]){
  $(button).onclick=async()=>{try{await navigator.clipboard.writeText($(field).textContent);$(button).textContent="Copied";}catch{$(button).textContent="Select and copy the command manually";}};
 }
 loadAgentRelease();

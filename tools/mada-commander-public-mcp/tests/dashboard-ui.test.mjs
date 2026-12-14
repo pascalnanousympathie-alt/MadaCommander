@@ -51,3 +51,23 @@ test("dashboard ignores late account responses after logout or session change",(
  assert.match(dashboard,/const epoch=jobSessionEpoch/);
  assert.match(dashboard,/if\(!signedIn\|\|epoch!==jobSessionEpoch\)return false/);
 });
+
+test("homepage exposes separate install, reconnect and authorized ChatGPT setup",()=>{
+ const nodes=new Map();
+ walk(parse(html),node=>{
+  const id=attributes(node).id;
+  if(id){assert.ok(!nodes.has(id),"duplicate #"+id);nodes.set(id,node);}
+ });
+ for(const id of ["installAgent","linkAgent","chatgptLink","mcpEndpoint","copyMcpEndpoint","openChatGPT"])
+  assert.ok(nodes.has(id),"missing #"+id);
+ const link=attributes(nodes.get("openChatGPT"));
+ assert.equal(link.href,"https://chatgpt.com/");
+ assert.equal(link.target,"_blank");
+ assert.ok(link.rel.split(" ").includes("noopener"));
+ assert.equal(nodes.get("mcpEndpoint").childNodes.map(n=>n.value||"").join(""),"https://mada-commander-public-mcp.vercel.app/mcp");
+ assert.match(script,/\["copyMcpEndpoint","mcpEndpoint"\]/);
+ const home=nodes.get("home");
+ const ids=[];walk(home,node=>{const id=attributes(node).id;if(id)ids.push(id);});
+ assert.ok(ids.indexOf("installAgent")>=0&&ids.indexOf("installAgent")<ids.indexOf("linkAgent")&&ids.indexOf("linkAgent")<ids.indexOf("chatgptLink"));
+ assert.match(html,/Authorization required · private app, not publicly listed/);
+});
