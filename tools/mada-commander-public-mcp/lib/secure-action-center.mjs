@@ -3,6 +3,65 @@ import { escapeHtml } from "./security.mjs";
 
 export const ACTION_CENTER_URI = "ui://mada-commander/secure-action-center-v1.html";
 export const ACTION_CENTER_MIME = "text/html;profile=mcp-app";
+const PROVIDERS = Object.freeze({
+  "mada": {
+    "name": "Mada Commander",
+    "routes": {}
+  },
+  "google": {
+    "name": "Google",
+    "routes": {
+      "login": "https://accounts.google.com/",
+      "google": "https://accounts.google.com/",
+      "reset": "https://accounts.google.com/signin/recovery",
+      "mfa": "https://myaccount.google.com/security",
+      "permission": "https://myaccount.google.com/security"
+    }
+  },
+  "github": {
+    "name": "GitHub",
+    "routes": {
+      "login": "https://github.com/login",
+      "reset": "https://github.com/password_reset",
+      "mfa": "https://github.com/settings/security",
+      "permission": "https://github.com/settings/applications",
+      "key": "https://github.com/settings/tokens"
+    }
+  },
+  "microsoft": {
+    "name": "Microsoft",
+    "routes": {
+      "login": "https://account.microsoft.com/",
+      "reset": "https://account.live.com/password/reset",
+      "mfa": "https://account.microsoft.com/security",
+      "permission": "https://account.microsoft.com/security"
+    }
+  },
+  "apple": {
+    "name": "Apple",
+    "routes": {
+      "login": "https://account.apple.com/",
+      "reset": "https://iforgot.apple.com/",
+      "mfa": "https://account.apple.com/"
+    }
+  },
+  "cloudflare": {
+    "name": "Cloudflare",
+    "routes": {
+      "login": "https://dash.cloudflare.com/login",
+      "key": "https://dash.cloudflare.com/profile/api-tokens"
+    }
+  },
+  "vercel": {
+    "name": "Vercel",
+    "routes": {
+      "login": "https://vercel.com/login",
+      "key": "https://vercel.com/account/tokens"
+    }
+  }
+});
+const REASONS = Object.freeze(["agent","google","login","mfa","key","reset","permission","retry"]);
+const JOB_UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
 export function actionCenterTools(tools) {
   return tools.map(tool => tool.name === "mada_support" ? {
@@ -30,17 +89,25 @@ export function actionCenterResource(base) {
   }
   const connect = escapeHtml(new URL("/#connect", origin).href);
   const devices = escapeHtml(new URL("/#devices", origin).href);
+  const routes = { ...PROVIDERS, mada: { name:"Mada Commander", routes:{
+    login:new URL("/#connect",origin).href, google:new URL("/#connect",origin).href,
+    agent:new URL("/#devices",origin).href, permission:new URL("/#devices",origin).href,
+    mfa:"https://myaccount.google.com/security", reset:"https://accounts.google.com/signin/recovery"
+  }}};
+  const redirectDomains = [...new Set([origin.origin,...Object.values(routes).flatMap(p=>Object.values(p.routes).map(value=>new URL(value).origin))])];
+  const config = JSON.stringify({routes,reasons:REASONS,jobPattern:JOB_UUID}).replace(/</g,"\\u003c");
   const text = HTML_HEAD + '<a id="account" class="button primary" href="' + connect +
     '" target="_blank" rel="noopener noreferrer">Connexion officielle / Google</a>' +
     '<a id="devices" class="button" href="' + devices +
-    '" target="_blank" rel="noopener noreferrer">Appareils et autorisations</a>' + HTML_TAIL;
+    '" target="_blank" rel="noopener noreferrer">Appareils et autorisations</a>' +
+    '<script id="mada-config" type="application/json">'+config+'</script>' + HTML_TAIL;
   return {
     uri: ACTION_CENTER_URI,
     mimeType: ACTION_CENTER_MIME,
     text,
     _meta: {
       ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [], frameDomains: [] } },
-      "openai/widgetCSP": { connect_domains: [], resource_domains: [], redirect_domains: [origin.origin] },
+      "openai/widgetCSP": { connect_domains: [], resource_domains: [], redirect_domains: redirectDomains },
       "openai/widgetDescription": "A non-secret troubleshooting panel. No credential collection, permission changes or automatic job retry."
     }
   };
@@ -65,26 +132,74 @@ button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 <label for="reason">Type de blocage</label>
 <select id="reason"><option value="agent">Agent hors ligne / connexion</option>
 <option value="google">Connexion Google / compte</option>
+<option value="login">Connexion / e-mail et mot de passe</option>
 <option value="mfa">OTP / 2FA / passkey</option>
 <option value="key">Clé API / secret</option>
 <option value="reset">Mot de passe oublié / récupération</option>
 <option value="permission">Autorisation / consentement</option>
 <option value="retry">Erreur / réessayer</option></select>
+<label for="provider">Service concerné</label>
+<select id="provider"><option value="mada">Mada Commander</option><option value="google">Google</option><option value="github">GitHub</option><option value="microsoft">Microsoft</option><option value="apple">Apple</option><option value="cloudflare">Cloudflare</option><option value="vercel">Vercel</option></select>
 <p id="guide" aria-live="polite">Vérifiez la connexion de votre propre agent.</p>
+<p id="destination" class="muted"></p>
 <div class="actions">`;
 
 const HTML_TAIL = `</div><div class="actions">
 <button id="refresh" type="button" disabled>Vérifier / réessayer le statut</button>
+<button id="job-check" type="button" disabled>Vérifier le travail lié</button>
+<p id="job-info" role="status">Aucun travail lié.</p>
+<label><input id="acknowledged" type="checkbox"> J’ai terminé l’étape demandée (déclaration, pas une preuve de connexion).</label>
 <button id="resume" type="button" disabled>Demander la reprise dans le chat</button>
-<button id="clear" type="button">Effacer le choix</button></div>
+<button id="clear" type="button">Annuler / réinitialiser</button></div>
 <p id="status" role="status" aria-live="polite">Connexion à l'interface hôte…</p>
 <p class="muted">Une connexion au tableau de bord ne reconnecte pas automatiquement le plugin MCP. Les autres services gardent leur propre authentification. Aucun ordre précédent n'est rejoué par ce panneau.</p>
 </main><script>
 "use strict";
 const byId=id=>document.getElementById(id);
+const config=JSON.parse(byId("mada-config").textContent);
+const jobPattern=new RegExp(config.jobPattern);
+const reason=byId("reason"),provider=byId("provider"),ack=byId("acknowledged");
+let linkedJob="",verifiedJob="",contextSet=false,revision=0;
+const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
+function selectedRoute(){
+ const p=own(config.routes,provider.value)?config.routes[provider.value]:null;
+ if(!p)return null;
+ const route=p.routes[reason.value]||(reason.value==="google"?p.routes.login:null);
+ return typeof route==="string"?route:null;
+}
+function updateButtons(){
+ byId("job-check").disabled=!ready||!linkedJob;
+ byId("resume").disabled=!ready||!ack.checked||(mode==="compat"&&typeof window.openai?.sendFollowUpMessage!=="function");
+}
+function updateGuide(){
+ byId("guide").textContent=guides[reason.value]||guides.agent;
+ const url=selectedRoute(),link=byId("account");
+ link.hidden=!url;
+ if(url){link.href=url;link.textContent="Ouvrir "+config.routes[provider.value].name;byId("destination").textContent="Destination officielle : "+new URL(url).hostname;}
+ else {link.removeAttribute("href");byId("destination").textContent="Aucune route spécifique. Utilisez l’interface officielle du service ou son gestionnaire de secrets."}
+ updateButtons();
+}
+function applyContext(value){
+ if(contextSet||!value||typeof value!=="object"||Array.isArray(value))return;
+ contextSet=true;
+ if(config.reasons.includes(value.reason))reason.value=value.reason;
+ if(typeof value.provider==="string"&&own(config.routes,value.provider))provider.value=value.provider;
+ if(typeof value.jobId==="string"&&value.jobId.length===36&&jobPattern.test(value.jobId)){
+  linkedJob=value.jobId.toLowerCase();
+  byId("job-info").textContent="Travail lié : "+linkedJob+" (non vérifié)";
+ }
+ updateGuide();
+}
+function resetChoice(){
+ revision++;linkedJob="";verifiedJob="";contextSet=true;
+ reason.value="agent";provider.value="mada";ack.checked=false;
+ byId("job-info").textContent="Aucun travail lié.";
+ updateGuide();status("Choix annulé. Aucun travail modifié.");
+}
 const guides=Object.freeze({
  agent:"Vérifiez la connexion de votre propre agent. Gérez les appareils uniquement sur le site officiel.",
- google:"Ouvrez le site officiel pour Google. Si le plugin MCP est déconnecté, utilisez aussi la connexion OAuth proposée par votre assistant.",
+ google:"Ouvrez la connexion officielle Google ou le compte Mada. Une connexion au tableau de bord ne reconnecte pas automatiquement le plugin MCP.",
+ login:"Entrez les informations uniquement sur la page du fournisseur. Ce panneau ne lit ni le mot de passe ni les codes.",
  mfa:"Saisissez le code ou utilisez la passkey uniquement sur la page officielle du service concerné. Ne transmettez rien au modèle.",
  key:"Utilisez le coffre local ou le gestionnaire de secrets officiel du service. Ce panneau ne collecte ni ne stocke les clés.",
  reset:"Utilisez la récupération officielle du fournisseur de compte. Aucun formulaire de récupération générique n'est proposé.",
@@ -92,10 +207,9 @@ const guides=Object.freeze({
  retry:"Vérifiez d'abord le statut. Demandez ensuite une reprise si nécessaire : aucun travail précédent ne sera rejoué automatiquement."
 });
 const status=message=>{byId("status").textContent=message};
-const reason=byId("reason");
-function updateGuide(){byId("guide").textContent=guides[reason.value]||guides.agent}
-reason.addEventListener("change",updateGuide);
-byId("clear").addEventListener("click",()=>{reason.value="agent";updateGuide();status("Choix effacé. Aucun travail modifié.");});
+for(const field of [reason,provider])field.addEventListener("change",()=>{revision++;ack.checked=false;verifiedJob="";updateGuide();});
+ack.addEventListener("change",updateButtons);
+byId("clear").addEventListener("click",resetChoice);
 const pending=new Map();
 let nextId=0,mode="",ready=false;
 function post(message){window.parent.postMessage({jsonrpc:"2.0",...message},"*")}
@@ -111,15 +225,16 @@ window.addEventListener("message",event=>{
  if(event.source!==window.parent||!event.data||event.data.jsonrpc!=="2.0")return;
  const data=event.data;
  if(data.method==="ui/resource-teardown"&&data.id!==undefined){
-  ready=false;byId("refresh").disabled=true;byId("resume").disabled=true;
+  ready=false;revision++;byId("refresh").disabled=true;updateButtons();
   for(const [id,p] of pending){clearTimeout(p.timer);p.reject(new Error("CLOSED"));pending.delete(id)}
   post({id:data.id,result:{}});return;
  }
+ if(data.method==="ui/notifications/tool-input"){applyContext(data.params?.arguments);return;}
  if(data.method||!pending.has(data.id))return;
  const p=pending.get(data.id);pending.delete(data.id);clearTimeout(p.timer);
  if(data.error)p.reject(new Error("HOST_REJECTED"));else p.resolve(data.result);
 });
-function enable(){ready=true;byId("refresh").disabled=false;byId("resume").disabled=false;status("Prêt. Les actions restent sous votre contrôle.")}
+function enable(){ready=true;byId("refresh").disabled=false;applyContext(window.openai?.toolInput);updateGuide();status("Prêt. Les actions restent sous votre contrôle.")}
 async function init(){
  try{
   if(window.parent===window)throw new Error("NO_HOST");
@@ -127,16 +242,18 @@ async function init(){
   mode="standard";post({method:"ui/notifications/initialized",params:{}});enable();
  }catch{
   if(typeof window.openai?.callTool==="function"){
-   mode="compat";enable();byId("resume").disabled=typeof window.openai?.sendFollowUpMessage!=="function";
+   mode="compat";enable();
   }else status("Interface interactive indisponible. Utilisez les liens officiels ou les outils texte.");
  }
 }
 for(const id of ["account","devices"]){
  const link=byId(id);
  link.addEventListener("click",async event=>{
+  const expected=id==="account"?selectedRoute():link.href;
+  if(!expected||link.hidden){event.preventDefault();return;}
   if(!ready)return;
-  if(mode==="standard"){event.preventDefault();try{await rpc("ui/open-link",{url:link.href})}catch{status("Lien non ouvert. Utilisez le site officiel dans votre navigateur.")}}
-  else if(typeof window.openai?.openExternal==="function"){event.preventDefault();try{await window.openai.openExternal({href:link.href,redirectUrl:false})}catch{status("Lien non ouvert. Utilisez le site officiel dans votre navigateur.")}}
+  if(mode==="standard"){event.preventDefault();try{const r=await rpc("ui/open-link",{url:expected});if(r?.isError)throw new Error("LINK_DENIED")}catch{status("Lien non ouvert. Utilisez le site officiel dans votre navigateur.")}}
+  else if(typeof window.openai?.openExternal==="function"){event.preventDefault();try{const r=await window.openai.openExternal({href:expected,redirectUrl:false});if(r?.isError)throw new Error("LINK_DENIED")}catch{status("Lien non ouvert. Utilisez le site officiel dans votre navigateur.")}}
  });
 }
 byId("refresh").addEventListener("click",async()=>{
@@ -150,15 +267,34 @@ byId("refresh").addEventListener("click",async()=>{
  }catch{status("Statut non confirmé. Vérifiez la connexion MCP et réessayez.")}
  finally{button.disabled=!ready}
 });
-byId("resume").addEventListener("click",async()=>{
- if(!ready)return;const button=byId("resume");button.disabled=true;
- const prompt="Vérifie à nouveau le blocage précédent de Mada Commander et les autorisations nécessaires. Ne rejoue pas automatiquement une opération dont le résultat est incertain.";
+byId("job-check").addEventListener("click",async()=>{
+ if(!ready||!linkedJob)return;
+ const id=linkedJob,version=revision,button=byId("job-check");
+ button.disabled=true;verifiedJob="";byId("job-info").textContent="Vérification du travail…";
  try{
-  if(mode==="standard")await rpc("ui/message",{role:"user",content:[{type:"text",text:prompt}]});
-  else await window.openai.sendFollowUpMessage({prompt});
+  const args={jobId:id,metadataOnly:true};
+  const result=mode==="standard"?await rpc("tools/call",{name:"mada_job_status",arguments:args}):await window.openai.callTool("mada_job_status",args);
+  if(!ready||version!==revision||id!==linkedJob)return;
+  const value=result?.structuredContent;
+  if(result?.isError||value?.jobId!==id||value.result!==null||value.error!==""||!["queued","running","succeeded","failed","cancelled"].includes(value.status))throw new Error("INVALID_STATUS");
+  verifiedJob=id;byId("job-info").textContent="Travail "+id+" : "+value.status+". Aucun résultat brut affiché.";
+ }catch{if(ready&&version===revision)byId("job-info").textContent="Travail introuvable ou statut non confirmé."}
+ finally{updateButtons()}
+});
+byId("resume").addEventListener("click",async()=>{
+ if(!ready||!ack.checked)return;const button=byId("resume");button.disabled=true;
+ const service=own(config.routes,provider.value)?provider.value:"mada";
+ const cause=config.reasons.includes(reason.value)?reason.value:"agent";
+ const linked=verifiedJob===linkedJob&&verifiedJob?" Travail lié vérifié : "+verifiedJob+".":"";
+ const prompt="L’utilisateur indique avoir terminé l’étape demandée pour "+service+" ("+cause+"). Vérifie le statut et les autorisations nécessaires avant toute reprise."+linked+" Ne considère pas cette déclaration comme une preuve d’authentification. Ne rejoue pas automatiquement une opération dont le résultat est incertain.";
+ try{
+  const sent=mode==="standard"?await rpc("ui/message",{role:"user",content:[{type:"text",text:prompt}]}):await window.openai.sendFollowUpMessage({prompt});
+  if(sent?.isError)throw new Error("MESSAGE_DENIED");
+  ack.checked=false;
   status("Demande de vérification transmise. Aucun travail rejoué par ce panneau.");
  }catch{status("Demande non confirmée. Revenez au chat pour demander la vérification.")}
- finally{button.disabled=!ready}
+ finally{updateButtons()}
 });
+updateGuide();
 init();
 </script></html>`;

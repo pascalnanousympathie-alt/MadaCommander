@@ -248,6 +248,20 @@ try {
   const aStatus = await rpc(accessA, "mada_job_status", { jobId });
   assert.equal(aStatus.body.result.structuredContent.status, "succeeded");
   assert.equal(aStatus.body.result.structuredContent.result.branch, "main");
+  const statusOnly = await rpc(accessA,"mada_job_status",{jobId,metadataOnly:true});
+  assert.equal(statusOnly.body.result.structuredContent.status,"succeeded");
+  assert.equal(statusOnly.body.result.structuredContent.result,null);
+  assert.equal(statusOnly.body.result.structuredContent.error,"");
+  assert.ok(!JSON.stringify(statusOnly.body).includes("a1b2c3d"));
+  const foreignStatusOnly = await rpc(accessB,"mada_job_status",{jobId,metadataOnly:true});
+  assert.equal(foreignStatusOnly.body.result.isError,true);
+  assert.equal(foreignStatusOnly.body.result.content[0].text,"Job not found.");
+  assert.equal((await rpc(accessA,"mada_job_status",{jobId,metadataOnly:"true"})).body.result.isError,true);
+  assert.equal((await rpc(accessA,"mada_support",{reason:"reset",provider:"github",jobId})).body.result.isError,false);
+  for(const args of [{provider:"https://example.invalid"},{jobId:"invalid"},{password:"fixture-not-a-real-secret"},{reason:"arbitrary"}]){
+    assert.equal((await rpc(accessA,"mada_support",args)).body.result.isError,true);
+  }
+  pass("secure action context validates closed fields and owner-scoped status-only reads");
   const bStatus = await rpc(accessB, "mada_job_status", { jobId });
   assert.equal(bStatus.body.result.isError, true);
   pass("only the owning agent can complete a job and only its owner can read results");

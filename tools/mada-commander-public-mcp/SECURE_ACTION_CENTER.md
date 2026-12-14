@@ -1,6 +1,6 @@
-# Mada Secure Action Center — private candidate, phase 1
+# Mada Secure Action Center — private candidate, phases 1–2
 
-The existing authenticated `mada_support` tool keeps its input/output schema and read-only annotations. MCP Apps-compatible hosts can render a static UI resource; text-only clients keep the existing support tool. The catalogue remains 190 tools.
+The existing authenticated `mada_support` tool keeps its output schema and read-only annotations; phase 2 adds optional, strictly validated reason/provider/jobId inputs (empty input remains valid). MCP Apps-compatible hosts can render a static UI resource; text-only clients keep the existing support tool. The catalogue remains 190 tools.
 
 The panel supports a non-secret choice of blocker, links to the configured official Mada account/device pages, read-only `mada_agent_status` checks and an explicit user request to re-check a previous blocker. It does not replay jobs or approve them. Opening the account dashboard is not proof of a new MCP OAuth grant. The existing OAuth authentication and all authorization, quotas and revocation checks remain unchanged.
 
@@ -20,3 +20,9 @@ A later resumable handoff needs an owner/client/job-bound, expiring one-time req
 ## Verification
 
 Unit tests cover descriptor/permission stability, fixed-origin validation, absence of credential capture and simulated host actions. Existing HTTP integration tests cover resource discovery and read, unknown resource denial and unauthenticated support calls. Exact-commit CI and a real private ChatGPT/MCP Apps host test are required before claiming runtime compatibility. No production promotion, plugin publication, auth change or agent update.
+
+## Phase 2 — provider routing and job-linked handoff
+
+The support panel accepts only a closed reason/provider selection and optional canonical existing job UUID. No credential fields exist. Fixed official routes cover Mada, Google, GitHub, Microsoft, Apple, Cloudflare and Vercel; unsupported combinations explicitly fall back to the official service or local vault. A provider link is not a Mada OAuth integration. Host-denied navigation is reported instead of treated as success.
+
+A linked job can be checked through the existing authenticated `mada_job_status` tool with `metadataOnly:true`. The SQL projection omits raw results and error summaries, enforces existing account ownership and performs no mutation. The old full-result call remains compatible. No new tool or schema migration, permission change or quota change is introduced. An explicit acknowledgement checkbox enables a user-initiated recheck message; it is never proof of provider login, never authorization for a sensitive action, and cannot automatically replay jobs. Real provider OAuth callbacks, secure local vault and URL elicitation capability negotiation remain independent later work.

@@ -239,7 +239,7 @@ export const PUBLIC_TOOLS = Object.freeze([
     description: "Read the status and bounded sanitized output for a diagnostic job owned by this signed-in account. A job ID belonging to another account is indistinguishable from an unknown job. It does not return job timestamps, raw logs, absolute paths, or credentials.",
     inputSchema: {
       type: "object",
-      properties: { jobId: { type: "string", pattern: "^[0-9a-f-]{36}$", description: "Job ID returned by mada_run_diagnostics." } },
+      properties: { jobId: { type: "string", pattern: "^[0-9a-f-]{36}$", description: "Job ID returned by a queued Mada operation." }, metadataOnly: { type: "boolean", description: "Return status without job result or error text." } },
       required: ["jobId"],
       additionalProperties: false
     },
@@ -614,7 +614,7 @@ export async function executePublicTool(name, args, principal) {
     if(!validateExtra(name,args)) return fail("Invalid arguments for "+name);
     const op=name.slice(5);
     if(op==="support"){
-      const support="Open Mada Secure Action Center (if the client supports MCP Apps), or use the official account site for Google sign-in and device management. Never enter passwords, OTPs, API keys or pairing codes into chat or tool inputs. Check mada_agent_status, then mada_list_projects. If offline check local pairing and heartbeat. Poll mada_job_status for queued work; never automatically replay an uncertain job. Use mada_usage for quota or mada_history for recent calls.";
+      const support="Open Mada Secure Action Center if supported. Use only official provider authentication or recovery screens; never put passwords, OTPs, API keys or pairing codes in chat. The optional provider and reason guide the user, not grant permission. For an existing job, use mada_job_status with metadataOnly:true to verify status without reading output; never automatically replay an uncertain job. Check mada_agent_status and mada_list_projects for connectivity, mada_usage for quota, or mada_history for recent calls.";
       return asResult({support},support);
     }
     if(op==="usage"||op==="history"){
@@ -681,8 +681,22 @@ export async function executePublicTool(name, args, principal) {
       return asResult(data, "Diagnostic queued for " + project.rows[0].label + ". Use mada_job_status with jobId " + jobId + " to check progress.");
     }
     case "mada_job_status": {
+      if (args?.metadataOnly !== undefined && typeof args.metadataOnly !== "boolean") {
+        return { content: [{ type: "text", text: "Invalid status mode." }], isError: true };
+      }
       const jobId = String(args?.jobId || "");
-      if (!/^[0-9a-f-]{36}$/i.test(jobId)) {
+      if (args?.metadataOnly === true && /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(jobId)) {
+        // Keep job result, request arguments and error text outside this read-only response.
+        const r = await query(
+          "SELECT j.id,j.project_id,p.label,CASE WHEN j.profile='run_task' AND j.request->>'kind'='shell' THEN 'run_shell' WHEN j.profile='run_task' AND j.request->>'kind'='command' THEN 'run_command' ELSE j.profile END AS profile,j.status FROM mada_public_jobs j JOIN mada_public_projects p ON p.agent_id=j.agent_id AND p.project_id=j.project_id JOIN mada_public_agents a ON a.id=j.agent_id WHERE j.id=$1 AND j.user_id=$2 AND a.user_id=$2 LIMIT 1",
+          [jobId, principal.userId]
+        );
+        if (!r.rowCount) return { content: [{ type: "text", text: "Job not found." }], isError: true };
+        const j = r.rows[0];
+        const data = { jobId:j.id, projectId:j.project_id, projectName:j.label, profile:j.profile, status:j.status, result:null, error:"" };
+        return asResult(data,"Job status: " + data.status + ". No job output requested.");
+      }
+      if (args?.metadataOnly === true || !/^[0-9a-f-]{36}$/i.test(jobId)) {
         return { content: [{ type: "text", text: "Invalid job ID." }], isError: true };
       }
       const r = await query(
