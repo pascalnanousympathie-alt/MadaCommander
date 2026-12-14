@@ -31,7 +31,8 @@ test("static component has no free-text or secret form or external network permi
  const walk=(node)=>[node,...(node.childNodes||[]).flatMap(walk)];
  const nodes=walk(parse(r.text));
  assert.ok(nodes.some(n=>n.tagName==="select"));
- assert.equal(nodes.filter(n=>["form","input","textarea","iframe","object","embed"].includes(n.tagName)).length,0);
+ assert.equal(nodes.filter(n=>["form","textarea","iframe","object","embed"].includes(n.tagName)).length,0);
+ const inputs=nodes.filter(n=>n.tagName==="input");assert.equal(inputs.length,1);assert.ok(inputs[0].attrs.some(a=>a.name==="type"&&a.value==="checkbox"));assert.ok(inputs[0].attrs.some(a=>a.name==="id"&&a.value==="portal-approve"));
  assert.ok(nodes.filter(n=>n.tagName==="button").every(n=>n.attrs.some(a=>a.name==="type"&&a.value==="button")));
  assert.ok(nodes.filter(n=>n.tagName==="script").every(n=>!n.attrs.some(a=>a.name==="src")));
 });

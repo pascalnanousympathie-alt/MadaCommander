@@ -1,5 +1,6 @@
-// Public, immutable guidance only. Never receive or relay a credential.
-// No account data, external fetch, arbitrary URL, server write or local agent change.
+import { PORTAL_COMMANDS, commandPortalHtml, installCommandPortal } from "./command-portal.mjs";
+// Public static UI; never receive or relay a credential.
+// Command actions are explicit user interactions using existing authorized MCP tools.
 export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v1.html";
 export const HANDOFF_MIME = "text/html;profile=mcp-app";
 const MADA = "https://mada-commander-public-mcp.vercel.app/";
@@ -22,14 +23,14 @@ export function resolveDestination(service,method,table=DESTINATIONS){
 }
 export function handoffTools(tools){
   return tools.map(t=>t.name==="mada_connection_help"?{
-    ...t,description:t.description+" Open the secure interaction panel for manual sign-in, Google OAuth, OTP, API-key setup, recovery, retry or another authentication method. Only nonsecret choices are accepted. Actual credentials must stay on the provider's verified page or approved local secret interface.",
+    ...t,description:t.description+" Open the secure interaction panel for manual sign-in, Google OAuth, OTP, API-key setup, recovery, retry or another authentication method. Only nonsecret choices are accepted. Actual credentials must stay on the provider's verified page or approved local secret interface. The panel also offers user-confirmed, predefined nonsecret terminal commands via existing authorized tools.",
     _meta:{...t._meta,ui:{resourceUri:HANDOFF_URI},"openai/outputTemplate":HANDOFF_URI}
   }:t);
 }
 export function handoffResourceInfo(){
-  return {uri:HANDOFF_URI,name:"Mada Commander — Interaction sécurisée",description:"Nonsecret authentication guidance and official destinations; no credential collection.",mimeType:HANDOFF_MIME};
+  return {uri:HANDOFF_URI,name:"Mada Commander — Interaction sécurisée",description:"Nonsecret authentication guidance, official destinations and user-confirmed command templates; no credential collection.",mimeType:HANDOFF_MIME};
 }
-function browserMain(destinations,resolve){
+function browserMain(destinations,resolve,installPortal,commands){
   "use strict";
   const el=id=>document.getElementById(id);
   const service=el("service"),method=el("method"),message=el("message"),target=el("target"),open=el("open"),retry=el("retry"),done=el("done"),cancel=el("cancel"),reset=el("reset");
@@ -94,6 +95,7 @@ function browserMain(destinations,resolve){
     }catch{if(!closed)tell("Vérification non envoyée. Indiquez dans le chat que l’étape est terminée, sans secret.");}
   });
   render();
+  installPortal(el,rpc,()=>host,commands);
   if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"1.0.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
     if(!r||r.protocolVersion!=="2026-01-26")return;
     host=r.hostCapabilities||{};
@@ -103,13 +105,13 @@ function browserMain(destinations,resolve){
   }).catch(()=>{});
 }
 export function handoffHtml(){
-  const script="("+browserMain.toString()+")("+JSON.stringify(DESTINATIONS)+","+resolveDestination.toString()+");";
-  return '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mada Commander · Interaction sécurisée</title><style>body{margin:0;font:15px/1.5 system-ui;color:#171717;background:#fff}main{padding:14px;border:1px solid #aaa;border-radius:14px}h2{margin:0 0 4px;font-size:18px}p{margin:8px 0}label{display:block;font-weight:600;margin:10px 0 4px}select,button{font:inherit;border:1px solid #777;border-radius:8px;padding:9px;background:#fff;color:#171717}select{width:100%}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}button{cursor:pointer}button.primary{background:#171717;color:white;border-color:#171717}button:disabled{opacity:.5;cursor:default}#target{overflow-wrap:anywhere;font-size:13px;color:#8a4200}small{color:#555}@media(prefers-color-scheme:dark){body{background:#171717;color:#fafafa}main{border-color:#666}select,button{background:#242424;color:#fafafa}button.primary{background:#e78a31;color:#151515}#target{color:#ffb26e}small{color:#ccc}}</style><body><main><h2>Mada Commander · Interaction sécurisée</h2><small>Choix uniquement. Aucun mot de passe, OTP, token ou clé n’est saisi ici.</small><label for="service">Service</label><select id="service"><option value="current">Service courant / autre</option><option value="mada">Mada Commander</option><option value="google">Google</option><option value="github">GitHub</option><option value="openai">OpenAI</option><option value="cloudflare">Cloudflare</option><option value="backblaze">Backblaze</option></select><label for="method">Étape nécessaire</label><select id="method"><option value="login">Connexion — identifiant et mot de passe</option><option value="google">Continuer avec Google</option><option value="otp">OTP / MFA / notification</option><option value="key">API key — configuration externe</option><option value="recovery">Récupération / réinitialisation</option><option value="alternative">Autre méthode / passkey</option></select><p id="message" role="status" aria-live="polite"></p><p id="target"></p><div class="actions"><button type="button" id="open" class="primary" disabled>Ouvrir le site officiel</button><button type="button" id="retry" disabled>Réessayer</button><button type="button" id="done">J’ai terminé — vérifier</button><button type="button" id="reset">Réinitialiser les choix</button><button type="button" id="cancel">Annuler</button></div><p><small>Vérifiez le domaine et gardez les secrets dans le service officiel. Aucune connexion ni autorisation n’est effectuée par ce panneau.</small></p></main><script>'+script+'</script></body></html>';
+  const script="("+browserMain.toString()+")("+JSON.stringify(DESTINATIONS)+","+resolveDestination.toString()+","+installCommandPortal.toString()+","+JSON.stringify(PORTAL_COMMANDS)+");";
+  return '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mada Commander · Interaction sécurisée</title><style>body{margin:0;font:15px/1.5 system-ui;color:#171717;background:#fff}main{padding:14px;border:1px solid #aaa;border-radius:14px}h2{margin:0 0 4px;font-size:18px}p{margin:8px 0}label{display:block;font-weight:600;margin:10px 0 4px}select,button{font:inherit;border:1px solid #777;border-radius:8px;padding:9px;background:#fff;color:#171717}select{width:100%}.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}button{cursor:pointer}button.primary{background:#171717;color:white;border-color:#171717}button:disabled{opacity:.5;cursor:default}#target{overflow-wrap:anywhere;font-size:13px;color:#8a4200}small{color:#555}@media(prefers-color-scheme:dark){body{background:#171717;color:#fafafa}main{border-color:#666}select,button{background:#242424;color:#fafafa}button.primary{background:#e78a31;color:#151515}#target{color:#ffb26e}small{color:#ccc}}</style><body><main><h2>Mada Commander · Interaction sécurisée</h2><small>Choix uniquement. Aucun mot de passe, OTP, token ou clé n’est saisi ici.</small><label for="service">Service</label><select id="service"><option value="current">Service courant / autre</option><option value="mada">Mada Commander</option><option value="google">Google</option><option value="github">GitHub</option><option value="openai">OpenAI</option><option value="cloudflare">Cloudflare</option><option value="backblaze">Backblaze</option></select><label for="method">Étape nécessaire</label><select id="method"><option value="login">Connexion — identifiant et mot de passe</option><option value="google">Continuer avec Google</option><option value="otp">OTP / MFA / notification</option><option value="key">API key — configuration externe</option><option value="recovery">Récupération / réinitialisation</option><option value="alternative">Autre méthode / passkey</option></select><p id="message" role="status" aria-live="polite"></p><p id="target"></p><div class="actions"><button type="button" id="open" class="primary" disabled>Ouvrir le site officiel</button><button type="button" id="retry" disabled>Réessayer</button><button type="button" id="done">J’ai terminé — vérifier</button><button type="button" id="reset">Réinitialiser les choix</button><button type="button" id="cancel">Annuler</button></div><p><small>Vérifiez le domaine et gardez les secrets dans le service officiel. Aucune connexion ni autorisation n’est effectuée par ce panneau.</small></p>'+commandPortalHtml()+'</main><script>'+script+'</script></body></html>';
 }
 export function handoffResource(){
   return {contents:[{uri:HANDOFF_URI,mimeType:HANDOFF_MIME,text:handoffHtml(),_meta:{
     ui:{domain:new URL(MADA).origin,prefersBorder:true,csp:{connectDomains:[],resourceDomains:[],frameDomains:[]}},
     "openai/widgetCSP":{redirect_domains:[...new Set(Object.values(DESTINATIONS).flatMap(row=>Object.values(row).map(v=>new URL(v).origin)))]},
-    "openai/widgetDescription":"Choose a nonsecret authentication method and open an official site; no secrets are accepted and no login is claimed."
+    "openai/widgetDescription":"Choose a nonsecret authentication method or explicitly confirm a predefined terminal command. No secrets are accepted; execution status comes from the existing authorized job tools."
   }}]};
 }
