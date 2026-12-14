@@ -131,6 +131,9 @@ test("OAuth consent tolerates embedded browser origins while requiring one-time 
 test("the Vercel entrypoint exports a valid default handler and help exposes no agent secrets", async () => {
   assert.equal(typeof vercelHandler, "function");
   const { executePublicTool } = await import("../lib/tools.mjs");
+  const invalid = await executePublicTool("mada_connection_help", { unexpected: "synthetic-value" }, { userId: "user-test", scope: ["mada:workspace"] });
+  assert.equal(invalid.isError, true);
+  assert.doesNotMatch(JSON.stringify(invalid), /synthetic-value/);
   const result = await executePublicTool("mada_connection_help", {}, { userId: "user-test", scope: ["mada:workspace"] });
   assert.equal(result.isError, false);
   assert.deepEqual(Object.keys(result.structuredContent).sort(), ["pairing", "projects", "revoke"]);

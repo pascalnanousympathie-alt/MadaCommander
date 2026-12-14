@@ -54,6 +54,6 @@ test("browser selection, explicit retry, cancel, reset and completion with synth
  nodes.method.value="recovery";handlers["method:change"]();const retrying=handlers["retry:click"]();assert.equal(pending[0].params.url,"https://github.com/password_reset");await respond({isError:true});await retrying;assert.match(nodes.message.textContent,/refusée/);
  handlers["cancel:click"]();assert.ok(nodes.done.disabled);assert.equal(pending.length,0);
  handlers["reset:click"]();assert.equal(nodes.service.value,"current");assert.ok(nodes.open.disabled);
- const completion=handlers["done:click"]();assert.equal(pending[0].method,"ui/message");assert.match(pending[0].params.content.text,/sans lire ni demander de secret/);await respond({});await completion;
+ const completion=handlers["done:click"]();assert.equal(pending[0].method,"ui/message");assert.ok(Array.isArray(pending[0].params.content));assert.equal(pending[0].params.content.length,1);assert.match(pending[0].params.content[0].text,/sans lire ni demander de secret/);await respond({});await completion;
  assert.match(nodes.message.textContent,/non encore vérifiée/);
 });

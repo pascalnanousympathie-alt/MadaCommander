@@ -87,7 +87,7 @@ function browserMain(destinations,resolve){
     // This is explicitly the user's assertion, never server-side proof of auth.
     const prompt="J’ai terminé manuellement l’étape d’authentification. Vérifie l’état avec une méthode autorisée, sans lire ni demander de secret, et ne reprends que l’action initialement approuvée.";
     try{
-      if(host){const r=await rpc("ui/message",{role:"user",content:{type:"text",text:prompt}});if(r?.isError)throw Error("denied");}
+      if(host){const r=await rpc("ui/message",{role:"user",content:[{type:"text",text:prompt}]});if(r?.isError)throw Error("denied");}
       else if(window.openai?.sendFollowUpMessage){await window.openai.sendFollowUpMessage({prompt});}
       else{tell("Revenez dans le chat et indiquez seulement que l’étape manuelle est terminée. Ne transmettez aucun secret.");return;}
       if(!closed)tell("Demande de vérification envoyée. Authentification non encore vérifiée.");

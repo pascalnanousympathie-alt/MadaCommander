@@ -843,6 +843,7 @@ export async function executePublicTool(name, args, principal) {
       return enqueueProjectOperation(principal, args, "opera_action", request);
     }
     case "mada_connection_help": {
+      if (!args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).length !== 0) return { isError: true, content: [{ type: "text", text: "Invalid arguments. This panel accepts no credentials or other input." }] };
       const data = {
         pairing: "Sign in to the Mada Commander website and create a short-lived one-time pairing code. Run the local agent's pair command on your own device; never share the code.",
         projects: "Register a project alias and absolute path in the local agent configuration. The absolute path stays on the device and is not uploaded by the agent heartbeat.",
