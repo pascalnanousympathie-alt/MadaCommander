@@ -62,3 +62,40 @@ test("existing ChatGPT clients remain unaffected by the new opt-in policy",()=>{
  assert.equal(approvedClientLabel(claude,enabled),"Claude Web / Desktop");
  assert.equal(approvedClientLabel("https://evil.test/client.json",enabled),null);
 });
+
+test("router applies the additional client policy to metadata and consent callbacks",async()=>{
+ const keys=["MADA_OAUTH_CIMD_ENABLED","MADA_OAUTH_ADDITIONAL_CIMD_CLIENTS","MADA_OAUTH_MANAGED_CLIENTS_JSON"];
+ const saved=Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+ try{
+  process.env.MADA_OAUTH_CIMD_ENABLED="true";
+  delete process.env.MADA_OAUTH_ADDITIONAL_CIMD_CLIENTS;
+  delete process.env.MADA_OAUTH_MANAGED_CLIENTS_JSON;
+  const router=await import("../api/router.mjs?multi-client-fixture");
+  const webRedirect="https://claude.ai/api/mcp/auth_callback";
+  const meta={client_id:claude,redirect_uris:[webRedirect],response_types:["code"],grant_types:["authorization_code","refresh_token"],token_endpoint_auth_method:"none"};
+  assert.equal(router.isTrustedCimdUrl(claude),false);
+  assert.equal(router.validateCimdMetadata(claude,meta),false);
+  assert.equal(router.consentFormAction(webRedirect,claude),null);
+  process.env.MADA_OAUTH_ADDITIONAL_CIMD_CLIENTS="claude,claude-code,codex";
+  assert.equal(router.isTrustedCimdUrl(claude),true);
+  assert.equal(router.validateCimdMetadata(claude,meta),true);
+  assert.equal(router.validateCimdMetadata(claude,{...meta,client_id:code}),false);
+  assert.equal(router.validateCimdMetadata(claude,{...meta,redirect_uris:[webRedirect,"https://evil.test/callback"]}),false);
+  assert.equal(router.validateCimdMetadata(claude,{...meta,token_endpoint_auth_method:"client_secret_post"}),false);
+  assert.equal(router.consentFormAction(webRedirect,claude),webRedirect);
+  assert.equal(router.consentFormAction(webRedirect,code),null);
+  const native={client_id:code,redirect_uris:["http://localhost/callback"],grant_types:["authorization_code","refresh_token"],token_endpoint_auth_method:"none"};
+  assert.equal(router.validateCimdMetadata(code,native),true);
+  assert.equal(router.validateCimdMetadata(code,{...native,redirect_uris:["http://localhost.evil.test/callback"]}),false);
+  assert.equal(router.consentFormAction("http://localhost:49152/callback",code),"http://localhost:49152/callback");
+  assert.equal(router.consentFormAction("http://localhost:49152/callback",claude),null);
+  const managed={clientId:"mada-client-gemini",name:"Gemini CLI",redirectUris:["http://localhost:32123/oauth/callback"]};
+  process.env.MADA_OAUTH_MANAGED_CLIENTS_JSON=JSON.stringify([managed]);
+  assert.equal(router.consentFormAction(managed.redirectUris[0],managed.clientId),managed.redirectUris[0]);
+  assert.equal(router.consentFormAction("http://localhost:32124/oauth/callback",managed.clientId),null);
+  assert.equal(router.isTrustedCimdUrl("https://chatgpt.com/oauth/client.json"),true);
+  assert.equal(router.consentFormAction("https://chatgpt.com/connector_platform_oauth_redirect"),"https://chatgpt.com/connector_platform_oauth_redirect");
+ }finally{
+  for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}
+ }
+});

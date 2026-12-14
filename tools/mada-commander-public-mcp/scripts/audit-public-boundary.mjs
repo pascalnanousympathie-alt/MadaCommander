@@ -19,6 +19,8 @@ const vercel = JSON.parse(await read("vercel.json"));
 const schema = await read("schema.sql");
 const security = await read("lib/security.mjs");
 const router = await read("api/router.mjs");
+const oauthClientPolicy = await read("lib/oauth-client-compat.mjs");
+const multiClientTests = await read("tests/multi-client-oauth.test.mjs");
 const agent = await read("agent.mjs");
 const readme = await read("README.md");
 const annotationNotes = await read("PUBLIC_TOOL_ANNOTATIONS.md");
@@ -29,7 +31,7 @@ const operations = await read("lib/agent-operations.mjs");
 const mcpIntegrations = await read("lib/mcp-integrations.mjs");
 const integrationExample = JSON.parse(await read("mcp-integrations.example.json"));
 const integrationTests = await read("tests/mcp-integrations.test.mjs");
-const publicCode = [await read("lib/workspace.mjs"),await read("lib/catalog.mjs"),await read("lib/plans.mjs"),await read("lib/papi-client.mjs"),await read("lib/papi-billing.mjs"),await read("lib/terminal.mjs"),await read("lib/developer-tools.mjs"),await read("lib/media-catalog.mjs"),await read("lib/media-studio.mjs"),await read("lib/artifact-catalog.mjs"),await read("lib/artifact-transfer.mjs"),await read("lib/semantic-catalog.mjs"),await read("lib/semantic-tools.mjs"),await read("lib/semantic-worker.mjs"),await read("lib/android-catalog.mjs"),await read("lib/android-tools.mjs"),await read("lib/native-catalog.mjs"),await read("lib/native-tools.mjs"),await read("lib/browser-catalog.mjs"),await read("lib/browser-qa.mjs"),await read("lib/web-catalog.mjs"),await read("lib/web-tools.mjs"),await read("lib/data-catalog.mjs"),await read("lib/data-tools.mjs"),await read("lib/local-db-worker.py"),await read("lib/ai-catalog.mjs"),await read("lib/ai-providers.mjs"),router, security, agent, await read("lib/agent-connection.mjs"),await read("lib/agent-runtime.mjs"),await read("lib/agent-startup.mjs"),await read("lib/agent-release.mjs"), operations, mcpIntegrations, await read("lib/db.mjs"), await read("lib/tools.mjs")].join("\n");
+const publicCode = [await read("lib/workspace.mjs"),await read("lib/catalog.mjs"),await read("lib/plans.mjs"),await read("lib/papi-client.mjs"),await read("lib/papi-billing.mjs"),await read("lib/terminal.mjs"),await read("lib/developer-tools.mjs"),await read("lib/media-catalog.mjs"),await read("lib/media-studio.mjs"),await read("lib/artifact-catalog.mjs"),await read("lib/artifact-transfer.mjs"),await read("lib/semantic-catalog.mjs"),await read("lib/semantic-tools.mjs"),await read("lib/semantic-worker.mjs"),await read("lib/android-catalog.mjs"),await read("lib/android-tools.mjs"),await read("lib/native-catalog.mjs"),await read("lib/native-tools.mjs"),await read("lib/browser-catalog.mjs"),await read("lib/browser-qa.mjs"),await read("lib/web-catalog.mjs"),await read("lib/web-tools.mjs"),await read("lib/data-catalog.mjs"),await read("lib/data-tools.mjs"),await read("lib/local-db-worker.py"),await read("lib/ai-catalog.mjs"),await read("lib/ai-providers.mjs"),router, oauthClientPolicy, security, agent, await read("lib/agent-connection.mjs"),await read("lib/agent-runtime.mjs"),await read("lib/agent-startup.mjs"),await read("lib/agent-release.mjs"), operations, mcpIntegrations, await read("lib/db.mjs"), await read("lib/tools.mjs")].join("\n");
 
 check("package is isolated under its own package name", packageJson.name === "mada-commander-public-mcp");
 check("Vercel deployment has a default Node handler", /export default async function vercelHandler/.test(router));
@@ -83,13 +85,35 @@ check("agent/user composite key prevents cross-tenant job ownership", /UNIQUE \(
 check("agent paths are stored only in a local owner-only file", agent.includes('path.join(HOME, ".config", "mada-commander")') && agent.includes('"agent.json"') && agent.includes("readPrivate(CONFIG_FILE)") && agent.includes("writePrivate(CONFIG_FILE,config)") && publicCode.includes("fs.mkdir(dir,{recursive:true,mode:0o700})") && publicCode.includes("fs.open(temp,\"wx\",0o600)") && publicCode.includes("st.mode&0o077"));
 check("OAuth token exchange requires PKCE S256 and exact resource match", /safeEqual\(row\.code_challenge, pkceChallenge\(verifier\)\)/.test(router) && /body\.resource !== row\.resource/.test(router));
 check("OAuth access tokens are checked for user scope and exact audience resource", /t\.resource !== resourceUrl/.test(router) && /t\.scope\.includes\(REQUIRED_SCOPE\)/.test(router));
-check("CIMD trusts only official ChatGPT metadata URL and callback shapes", /hostname !== "chatgpt\.com"/.test(router) && /isApprovedChatGptRedirect\(uri\)/.test(router));
+check("CIMD preserves official ChatGPT restrictions and requires explicit opt-in for additional fixed identities", /hostname !== "chatgpt\.com"/.test(router) && /isApprovedChatGptRedirect\(uri\)/.test(router)
+  && router.includes("if (additionalCimdClient(clientId)) return additionalCimdEnabled(clientId)")
+  && router.includes("if (!CIMD_ENABLED || !isTrustedCimdUrl(clientId)) return null")
+  && router.includes('fetch(clientId, { redirect: "error"')
+  && oauthClientPolicy.includes("Object.hasOwn(clients, id)")
+  && oauthClientPolicy.includes("MADA_OAUTH_ADDITIONAL_CIMD_CLIENTS")
+  && multiClientTests.includes("additional identities are exact and opt-in"));
 check("OAuth authorization failures can return issuer-tagged errors to validated redirects", /function oauthErrorRedirect/.test(router) && /target\.searchParams\.set\("iss", getPublicBase\(\)\)/.test(router));
 check("public health requires all runtime prerequisites but keeps domain publication challenge separate", /const ready = Object\.entries\(checks\)\.filter\(\(\[key\]\) => key !== "domainChallengeConfigured"\)\.every\(\(\[, value\]\) => value\)/.test(router) && /domainChallengeConfigured: Boolean\(process\.env\.OPENAI_APPS_CHALLENGE_TOKEN\)/.test(router));
 check("MCP and public OAuth endpoints allow cross-origin clients while account and agent-management APIs remain origin-restricted", router.includes("const CROSS_ORIGIN_PUBLIC_ROUTES = new Set([") && router.includes("const publicCrossOriginRoute = CROSS_ORIGIN_PUBLIC_ROUTES.has(route)") && router.includes('res.setHeader("Access-Control-Allow-Origin", publicCrossOriginRoute ? "*" : origin)') && router.includes("if (!publicCrossOriginRoute && !allowed.has(origin))"));
 check("OAuth consent permits embedded browser origins only behind session-bound one-time nonces for both approve and deny", !router.includes("Cross-origin authorization is not allowed.") && router.split("consent_nonce_hash = $3").length === 4);
 const oauthApproveHandler = router.slice(router.indexOf("async function handleOAuthApprove"), router.indexOf("async function handleOAuthToken"));
-check("OAuth consent uses local allowlist or validated ChatGPT redirect shape and avoids remote fetches while holding the transaction lock", !/await clientIdAllowed|await clientRedirectAllowed/.test(oauthApproveHandler) && /staticClientAllowed/.test(oauthApproveHandler) && /dynamicChatGptClientAllowed/.test(oauthApproveHandler));
+check("OAuth consent uses exact locally approved client/callback pairs and avoids remote fetches while holding the transaction lock",
+  !/await\s+(?:clientIdAllowed|clientRedirectAllowed|getCimdMetadata|fetch)\b/.test(oauthApproveHandler)
+  && oauthApproveHandler.includes("staticClientPairAllowed(row.client_id, row.redirect_uri)")
+  && oauthApproveHandler.includes("dynamicClientAllowed = CIMD_ENABLED")
+  && oauthApproveHandler.includes("isTrustedCimdUrl(row.client_id)")
+  && oauthApproveHandler.includes("approvedCimdRedirect(row.client_id, row.redirect_uri)")
+  && oauthApproveHandler.includes("clientDisabled(row.client_id, CIMD_ENABLED)")
+  && oauthClientPolicy.includes("managedClient(id, env)?.redirectUris.includes(uri)"));
+check("Additional client policy is fail-closed, callback-bound, and enforced for both new and existing tokens",
+  router.includes("clientDisabled(t.client_id, CIMD_ENABLED)")
+  && router.includes("clientDisabled(clientId, CIMD_ENABLED) || (!isRefreshGrant")
+  && router.includes("additionalCimdRedirectMatches(clientId, redirectUri, uri)")
+  && oauthClientPolicy.includes("!b.port && a.port")
+  && oauthClientPolicy.includes("a.host === b.host")
+  && oauthClientPolicy.includes("row.redirectUris.some(uri => !safeRegisteredRedirect(uri))")
+  && multiClientTests.includes("managed registration is fail closed")
+  && multiClientTests.includes("router applies the additional client policy"));
 check("CIMD metadata lookup tolerates slower upstream responses and records redacted failure reasons", router.includes("AbortSignal.timeout(12_000)") && /Mada Commander CIMD metadata lookup failed/.test(router));
 check("OAuth grants and dashboard sessions persist without automatic expiry and connected-app revocation is available", schema.includes("ALTER TABLE public.mada_oauth_refresh_tokens ALTER COLUMN expires_at DROP NOT NULL") && schema.includes("UPDATE public.mada_oauth_refresh_tokens SET expires_at = NULL") && /INSERT INTO mada_oauth_refresh_tokens .*VALUES \(\$1,\$2,\$3,\$4,\$5,NULL\)/.test(router) && /!isRefreshGrant && !await clientIdAllowed\(clientId\)/.test(router) && router.includes('case "oauth-connections-revoke"') && router.includes("DELETE FROM mada_oauth_access_tokens WHERE user_id = $1 AND client_id = $2"));
 check("private Commander runtime and config are not imported", !/personal-mcp-commander|runtime\.key|tunnel-client.*runtime/i.test(publicCode));
