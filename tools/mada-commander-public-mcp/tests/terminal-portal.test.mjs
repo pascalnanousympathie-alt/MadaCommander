@@ -11,7 +11,7 @@ function fixture(){
  return {nodes,sent,controller,context(v){ctx=v;controller.sync();},set(fn){handler=fn;},secureCount(){return secureCount;},async click(id,event="click"){await nodes[id].handlers[event]();},async approve(id){nodes[id].checked=true;await this.click(id,"change");}};
 }
 const queued=op=>({jobId:J,status:"queued",operation:op,projectId:"workspace"});
-const done=result=>({jobId:J,projectId:"workspace",profile:"extended",status:"succeeded",result});
+const done=(operation,data)=>({jobId:J,projectId:"workspace",profile:"extended",status:"succeeded",result:{operation,data},error:""});
 test("nonsecret shell syntax and bounded menu responses; sensitive-looking lines rejected",()=>{
  for(const v of ["pwd","cd src && npm test","printf '%s\\n' hello","git status | head","read choice; echo done","echo ok > output.txt"])assert.equal(parseTerminalLine("command",v),v);
  for(const v of ["", " ", "password=example","echo $API_KEY","cat .env","printenv","env","ssh host","read -s value","sudo ls","123456","echo x\npwd","a".repeat(1001)])assert.equal(parseTerminalLine("command",v),null,v);
@@ -22,10 +22,10 @@ test("start and shell line are user-confirmed, target is frozen, read uses curso
  const f=fixture();let op="";
  f.set((name,args)=>{
   if(name==="mada_job_status"){
-   if(op==="terminal_start")return done({sessionId:S,running:true});
-   if(op==="terminal_input")return done({accepted:true});
-   if(op==="terminal_read")return done({sessionId:S,running:args.jobId===J&&f.sent.filter(x=>x.name==="mada_terminal_read").length===1,output:"hello\n",nextCursor:f.sent.filter(x=>x.name==="mada_terminal_read").length*6,truncated:false,exitCode:0});
-   if(op==="terminal_close")return done({inputClosed:true});
+   if(op==="terminal_start")return done(op,{sessionId:S,running:true});
+   if(op==="terminal_input")return done(op,{accepted:true});
+   if(op==="terminal_read")return done(op,{sessionId:S,running:args.jobId===J&&f.sent.filter(x=>x.name==="mada_terminal_read").length===1,output:"hello\n",nextCursor:f.sent.filter(x=>x.name==="mada_terminal_read").length*6,truncated:false,exitCode:0});
+   if(op==="terminal_close")return done(op,{inputClosed:true});
   }
   op=name.slice(5);return queued(op);
  });
@@ -50,7 +50,7 @@ test("start and shell line are user-confirmed, target is frozen, read uses curso
 });
 test("secret center suspends input; sensitive output withheld; no secret sent",async()=>{
  const f=fixture();let op="";
- f.set(name=>{if(name==="mada_job_status")return op==="terminal_start"?done({sessionId:S,running:true}):done({sessionId:S,running:true,output:"Password: FIXTURE_NOT_A_SECRET",nextCursor:20});op=name.slice(5);return queued(op);});
+ f.set(name=>{if(name==="mada_job_status")return op==="terminal_start"?done(op,{sessionId:S,running:true}):done(op,{sessionId:S,running:true,output:"Password: FIXTURE_NOT_A_SECRET",nextCursor:20});op=name.slice(5);return queued(op);});
  await f.approve("open-approve");await f.click("open");await f.click("check");await f.click("read");await f.click("check");
  assert.doesNotMatch(f.nodes.output.textContent,/FIXTURE_NOT_A_SECRET/);assert.equal(f.nodes.line.disabled,true);
  await f.click("resume");await f.click("secure");assert.equal(f.secureCount(),1);assert.equal(f.nodes.line.disabled,true);
@@ -66,9 +66,21 @@ test("ambiguous start cannot be replayed; explicit reconciliation required; loca
 });
 test("wrong session/status rejected and stop requires session-specific confirmation",async()=>{
  const f=fixture();let op="",bad=true;
- f.set(name=>{if(name==="mada_job_status"){if(op==="terminal_start")return done({sessionId:S,running:true});if(op==="terminal_read")return done({sessionId:bad?B:S,running:true,output:"wrong",nextCursor:4});return done({stopRequested:true});}op=name.slice(5);return queued(op);});
+ f.set(name=>{if(name==="mada_job_status"){if(op==="terminal_start")return done(op,{sessionId:S,running:true});if(op==="terminal_read")return done(op,{sessionId:bad?B:S,running:true,output:"wrong",nextCursor:4});return done(op,{stopRequested:true});}op=name.slice(5);return queued(op);});
  await f.approve("open-approve");await f.click("open");await f.click("check");
  await f.click("read");await f.click("check");assert.equal(f.nodes.output.textContent,"");assert.equal(f.nodes.read.disabled,true);
  bad=false;await f.click("check");assert.equal(f.nodes.output.textContent,"wrong");
  const count=f.sent.length;await f.click("stop");assert.equal(f.sent.length,count);await f.approve("stop-approve");await f.click("stop");assert.deepEqual(f.sent.at(-1),{name:"mada_process_stop",args:{projectId:"workspace",agentId:A,sessionId:S}});await f.click("check");assert.equal(f.nodes.send.disabled,true);
+});
+
+test("extended status must carry the matching operation and an object payload; never replay",async()=>{
+ const f=fixture();let response=done("terminal_read",{sessionId:S,running:true});
+ f.set(name=>name==="mada_job_status"?response:queued("terminal_start"));
+ await f.approve("open-approve");await f.click("open");await f.click("check");
+ assert.equal(f.nodes.session.textContent,"");assert.equal(f.nodes.open.disabled,true);
+ response={...done("terminal_start",{}),result:{sessionId:S,running:true}};await f.click("check");
+ assert.equal(f.nodes.session.textContent,"");
+ response=done("terminal_start",[]);await f.click("check");assert.equal(f.nodes.session.textContent,"");
+ response=done("terminal_start",{sessionId:S,running:true});await f.click("check");
+ assert.match(f.nodes.session.textContent,/ouverte/);assert.equal(f.sent.filter(x=>x.name==="mada_terminal_start").length,1);
 });

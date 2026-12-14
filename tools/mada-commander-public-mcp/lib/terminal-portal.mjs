@@ -119,7 +119,6 @@ export function installTerminalPortal(el,call,getContext,parseLine,openSecure){
    const r=await call("mada_job_status",{jobId:p.id});
    if(!r||r.jobId!==p.id||r.projectId!==p.ctx.projectId||r.profile!=="extended"||!["queued","running","succeeded","failed","cancelled"].includes(r.status))throw Error("unexpected job status");
    if(r.status==="queued"||r.status==="running"){tell("Travail "+p.id+" · "+r.status+". Vérifiez à nouveau.");return;}
-   const d=r.result;
    if(r.status!=="succeeded"){
     pending=null;
     if(p.op==="terminal_start")tell("Ouverture non réussie. Vérifiez l’opt-in terminal local et l’état de l’agent; aucun réglage n’a été modifié.");
@@ -127,7 +126,10 @@ export function installTerminalPortal(el,call,getContext,parseLine,openSecure){
     else markUncertain("Travail terminé sans succès. Vérifiez les effets et la session avant une nouvelle action.");
     return;
    }
-   if(!d||typeof d!=="object")throw Error("missing terminal result");
+   // Extended jobs keep the server-validated operation/data envelope.
+   if(r.result?.operation!==p.op)throw Error("unexpected terminal operation");
+   const d=r.result.data;
+   if(!d||typeof d!=="object"||Array.isArray(d))throw Error("missing terminal result");
    if(p.op==="terminal_start"){
     if(!uuid.test(d.sessionId)||typeof d.running!=="boolean")throw Error("invalid session");
     session={id:d.sessionId,ctx:p.ctx,running:d.running,cursor:0,inputClosed:false};
