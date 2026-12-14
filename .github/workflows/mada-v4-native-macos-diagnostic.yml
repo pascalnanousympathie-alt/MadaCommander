@@ -1,0 +1,47 @@
+name: Mada Commander exact-candidate macOS diagnostics
+on:
+  push:
+    branches:
+      - 'qa/mada-v4-native-macos-9235706'
+permissions:
+  contents: read
+jobs:
+  native-macos:
+    name: Exact candidate native lifecycle (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15-intel
+            arch: x64
+          - os: macos-15
+            arch: arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/mada-commander-public-mcp
+    steps:
+      - name: Checkout immutable reviewed candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9235706b9424c92575d8654581ca1f4014282aa7
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Verify exact source and actual native architecture
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          test "$(git rev-parse HEAD)" = "9235706b9424c92575d8654581ca1f4014282aa7"
+          node -e 'const a=require("node:assert/strict");a.equal(process.platform,"darwin");a.equal(process.arch,process.env.EXPECTED_ARCH);console.log(process.platform,process.arch,process.version)'
+      - name: Install locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Fetch reviewed previous agent candidate
+        run: git fetch --no-tags --depth=1 origin refs/tags/agent-fixture-v0.1.3:refs/tags/agent-fixture-v0.1.3
+      - name: Verify platform startup definitions
+        run: node --test tests/agent-startup.test.mjs tests/agent-resources.test.mjs
+      - name: Verify native offline installation, upgrade and rollback
+        run: npm run test:release
