@@ -17,6 +17,7 @@ import {
   safeEqual, setSecurityHeaders
 } from "../lib/security.mjs";
 import { PUBLIC_TOOLS, authChallenge, executePublicTool } from "../lib/tools.mjs";
+import { HANDOFF_URI, handoffTools, handoffResourceInfo, handoffResource } from "../lib/secure-handoff.mjs";
 import { additionalCimdClient, additionalCimdEnabled, additionalCimdRedirect, additionalCimdRedirectMatches, managedClient, managedClients, managedRedirectAllowed, clientDisabled, approvedClientLabel } from "../lib/oauth-client-compat.mjs";
 
 const COOKIE_NAME = "mada_commander_session";
@@ -382,14 +383,21 @@ async function handleMcp(req, res, url) {
     const protocolVersion = KNOWN_PROTOCOLS.includes(requested) ? requested : "2025-06-18";
     return send(res, 200, mcpResult(body.id, {
       protocolVersion,
-      capabilities: { tools: { listChanged: false } },
+      capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } },
       serverInfo: { name: "mada-commander-public", version: "0.1.0" },
-      instructions: "Mada Commander only works on projects registered by the signed-in user's own paired local agent. mada_run_command supports an explicit allowlist of command executables with separately passed arguments and no shell parsing; the commands can still modify files or use the paired user's network permissions. Full shell and optional interactive sessions have device permissions. Never include credentials in inputs. The registered workspace is the starting directory, not a sandbox."
+      instructions: "For password, OTP, recovery, API-key setup or login blockers, use mada_connection_help to open the nonsecret secure interaction panel; never request credentials in chat, MCP arguments, or logs. Verify completion independently. Mada Commander only works on projects registered by the signed-in user's own paired local agent. mada_run_command supports an explicit allowlist of command executables with separately passed arguments and no shell parsing; the commands can still modify files or use the paired user's network permissions. Full shell and optional interactive sessions have device permissions. Never include credentials in inputs. The registered workspace is the starting directory, not a sandbox."
     }));
   }
   if (body.method === "ping") return send(res, 200, mcpResult(body.id, {}));
   if (body.method === "tools/list") {
-    return send(res, 200, mcpResult(body.id, { tools: PUBLIC_TOOLS }));
+    return send(res, 200, mcpResult(body.id, { tools: handoffTools(PUBLIC_TOOLS) }));
+  }
+  // This single public resource is immutable guidance, not account data or a credential endpoint.
+  if (body.method === "resources/list") return send(res, 200, mcpResult(body.id, { resources: [handoffResourceInfo()] }));
+  if (body.method === "resources/templates/list") return send(res, 200, mcpResult(body.id, { resourceTemplates: [] }));
+  if (body.method === "resources/read") {
+    if (body.params?.uri !== HANDOFF_URI) return send(res, 200, mcpError(body.id, -32002, "Unknown resource."));
+    return send(res, 200, mcpResult(body.id, handoffResource()));
   }
   if (body.method !== "tools/call") {
     return send(res, 200, mcpError(body.id, -32601, "Method not found."));

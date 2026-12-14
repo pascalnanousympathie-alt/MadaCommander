@@ -848,7 +848,7 @@ export async function executePublicTool(name, args, principal) {
         projects: "Register a project alias and absolute path in the local agent configuration. The absolute path stays on the device and is not uploaded by the agent heartbeat.",
         revoke: "Use the signed-in website to revoke a paired agent. The public service invalidates its token and cancels queued jobs; stop and remove the local config if you no longer use the agent."
       };
-      return asResult(data, "Connect only a device and workspace that you own or are authorized to administer.");
+      return asResult(data, "Connect only a device and workspace that you own or are authorized to administer. Use the secure interaction panel when available to select login, Google OAuth, OTP, API-key setup, recovery or another method. Enter credentials only on the verified official provider page or approved local secret interface. Never request or transmit credentials in chat, MCP calls, or logs. A manual completion report is not proof of authentication; verify the original authorized action before resuming.");
     }
     default:
       return { content: [{ type: "text", text: "Unknown Mada Commander public tool." }], isError: true };

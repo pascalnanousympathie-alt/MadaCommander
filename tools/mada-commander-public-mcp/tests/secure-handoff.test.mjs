@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import {parse} from "parse5";
+import {HANDOFF_URI,HANDOFF_MIME,DESTINATIONS,resolveDestination,handoffTools,handoffResource,handoffHtml} from "../lib/secure-handoff.mjs";
+test("only the existing connection help gains UI metadata and schemas are preserved",()=>{
+ const tools=[{name:"mada_agent_status",inputSchema:{}},{name:"mada_connection_help",description:"help",inputSchema:{type:"object",properties:{},additionalProperties:false},annotations:{readOnlyHint:true}}];
+ const result=handoffTools(tools);
+ assert.equal(result.length,2);assert.equal(result[0],tools[0]);
+ assert.deepEqual(result[1].inputSchema,tools[1].inputSchema);
+ assert.deepEqual(result[1].annotations,tools[1].annotations);
+ assert.equal(result[1]._meta.ui.resourceUri,HANDOFF_URI);
+ assert.equal(tools[1]._meta,undefined);
+});
+test("only fixed official destinations; OTP never opens a new challenge",()=>{
+ for(const [service,row] of Object.entries(DESTINATIONS)){
+  for(const method of ["login","google","key","recovery"]){
+   const u=resolveDestination(service,method);
+   if(u){assert.ok(Object.values(row).includes(u));const parsed=new URL(u);assert.equal(parsed.protocol,"https:");assert.equal(parsed.username+parsed.password+parsed.search+parsed.hash,"");}
+  }
+  assert.equal(resolveDestination(service,"otp"),null);
+  assert.equal(resolveDestination(service,"alternative"),null);
+ }
+ for(const service of ["__proto__","constructor","https://evil.example","current"])assert.equal(resolveDestination(service,"login"),null);
+ assert.equal(resolveDestination("github","__proto__"),null);
+ assert.equal(resolveDestination("openai","key"),"https://platform.openai.com/api-keys");
+});
+test("static component has no free-text or secret form or external network permissions",()=>{
+ const r=handoffResource().contents[0];assert.equal(r.uri,HANDOFF_URI);assert.equal(r.mimeType,HANDOFF_MIME);
+ assert.deepEqual(r._meta.ui.csp,{connectDomains:[],resourceDomains:[],frameDomains:[]});
+ const walk=(node)=>[node,...(node.childNodes||[]).flatMap(walk)];
+ const nodes=walk(parse(r.text));
+ assert.ok(nodes.some(n=>n.tagName==="select"));
+ assert.equal(nodes.filter(n=>["form","input","textarea","iframe","object","embed"].includes(n.tagName)).length,0);
+ assert.ok(nodes.filter(n=>n.tagName==="button").every(n=>n.attrs.some(a=>a.name==="type"&&a.value==="button")));
+ assert.ok(nodes.filter(n=>n.tagName==="script").every(n=>!n.attrs.some(a=>a.name==="src")));
+});
+test("browser selection, explicit retry, cancel, reset and completion with synthetic host",async()=>{
+ const handlers={},sent=[],pending=[],nodes={};
+ for(const id of ["service","method","message","target","open","retry","done","cancel","reset"]){
+  nodes[id]={value:id==="service"?"current":id==="method"?"login":"",textContent:"",disabled:false,addEventListener(name,fn){handlers[id+":"+name]=fn;}};
+ }
+ let listener;const parent={postMessage(m){sent.push(m);if(m.id!==undefined)pending.push(m);}};
+ const win={parent,addEventListener(name,fn){listener=fn;}};
+ const script=handoffHtml().split("<script>")[1].split("</script>")[0];
+ vm.runInNewContext(script,{window:win,document:{getElementById:id=>nodes[id],documentElement:{scrollHeight:300},body:{}},setTimeout:()=>1,clearTimeout:()=>{}});
+ const respond=async(result,source=parent)=>{const m=pending.shift();listener({source,data:{jsonrpc:"2.0",id:m.id,result}});await Promise.resolve();await Promise.resolve();};
+ assert.equal(pending[0].method,"ui/initialize");await respond({protocolVersion:"2026-01-26",hostCapabilities:{openLinks:{}}});
+ assert.ok(sent.some(m=>m.method==="ui/notifications/initialized"));
+ assert.ok(nodes.open.disabled);nodes.service.value="github";handlers["service:change"]();assert.equal(nodes.target.textContent,"https://github.com/login");
+ const opening=handlers["open:click"]();assert.equal(pending[0].method,"ui/open-link");assert.equal(pending[0].params.url,"https://github.com/login");await respond({});await opening;
+ assert.match(nodes.message.textContent,/pas encore vérifiée/);
+ nodes.method.value="otp";handlers["method:change"]();assert.ok(nodes.open.disabled);assert.ok(nodes.retry.disabled);
+ nodes.method.value="recovery";handlers["method:change"]();const retrying=handlers["retry:click"]();assert.equal(pending[0].params.url,"https://github.com/password_reset");await respond({isError:true});await retrying;assert.match(nodes.message.textContent,/refusée/);
+ handlers["cancel:click"]();assert.ok(nodes.done.disabled);assert.equal(pending.length,0);
+ handlers["reset:click"]();assert.equal(nodes.service.value,"current");assert.ok(nodes.open.disabled);
+ const completion=handlers["done:click"]();assert.equal(pending[0].method,"ui/message");assert.match(pending[0].params.content.text,/sans lire ni demander de secret/);await respond({});await completion;
+ assert.match(nodes.message.textContent,/non encore vérifiée/);
+});
