@@ -1,5 +1,8 @@
 name: Mada Commander exact-candidate macOS diagnostics
 on:
+  push:
+    branches:
+      - 'qa/mada-v4-native-macos-9235706'
   workflow_dispatch:
 permissions:
   contents: read
@@ -10,9 +13,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15-intel
-            arch: x64
-          - os: macos-15
+          - os: macos-26
             arch: arm64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
