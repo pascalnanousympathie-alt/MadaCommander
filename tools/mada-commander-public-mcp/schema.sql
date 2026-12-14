@@ -30,6 +30,20 @@ CREATE TABLE IF NOT EXISTS mada_google_states (
 CREATE INDEX IF NOT EXISTS mada_google_states_expires_idx ON mada_google_states(expires_at);
 CREATE INDEX IF NOT EXISTS mada_google_states_transaction_idx ON mada_google_states(transaction_id);
 
+-- Optional private action handoff: transient state only, no new credential table.
+-- The existing expiry cleanup and reviewed backup inventory remain applicable.
+ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_owner_id text REFERENCES public.mada_public_users(id) ON DELETE CASCADE;
+ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_client_id text;
+ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_job_id text;
+ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_status text;
+ALTER TABLE public.mada_google_states DROP CONSTRAINT IF EXISTS mada_google_states_purpose_check;
+ALTER TABLE public.mada_google_states ADD CONSTRAINT mada_google_states_purpose_check CHECK (purpose IN ('dashboard','mcp','action_request','action_google'));
+ALTER TABLE public.mada_google_states DROP CONSTRAINT IF EXISTS mada_google_states_action_context_check;
+ALTER TABLE public.mada_google_states ADD CONSTRAINT mada_google_states_action_context_check CHECK (
+  (purpose='action_request' AND action_owner_id IS NOT NULL AND action_client_id IS NOT NULL AND action_status IS NOT NULL AND action_status IN ('pending','verified','cancelled') AND transaction_id IS NULL)
+  OR (purpose<>'action_request' AND action_owner_id IS NULL AND action_client_id IS NULL AND action_job_id IS NULL AND action_status IS NULL)
+);
+
 CREATE TABLE IF NOT EXISTS mada_oauth_authorization_requests (
   transaction_id text PRIMARY KEY,
   user_id text REFERENCES mada_public_users(id) ON DELETE CASCADE,

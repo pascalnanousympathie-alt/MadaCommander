@@ -107,7 +107,7 @@ export function actionCenterDescriptor() {
     mimeType: ACTION_CENTER_MIME };
 }
 
-export function actionCenterResource(base) {
+export function actionCenterResource(base,{handoffEnabled=false}={}) {
   const origin = new URL(base);
   if (origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash ||
       !(origin.protocol === "https:" || (origin.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(origin.hostname)))) {
@@ -121,7 +121,7 @@ export function actionCenterResource(base) {
     mfa:"https://myaccount.google.com/security", reset:"https://accounts.google.com/signin/recovery"
   }}};
   const redirectDomains = [...new Set([origin.origin,...Object.values(routes).flatMap(p=>Object.values(p.routes).map(value=>new URL(value).origin))])];
-  const config = JSON.stringify({routes,reasons:REASONS,jobPattern:JOB_UUID}).replace(/</g,"\\u003c");
+  const config = JSON.stringify({routes,reasons:REASONS,jobPattern:JOB_UUID,handoffEnabled:Boolean(handoffEnabled),origin:origin.origin}).replace(/</g,"\\u003c");
   const text = HTML_HEAD + '<a id="account" class="button primary" href="' + connect +
     '" target="_blank" rel="noopener noreferrer">Connexion officielle / Google</a>' +
     '<a id="devices" class="button" href="' + devices +
@@ -174,6 +174,7 @@ const HTML_TAIL = `</div><div class="actions">
 <button id="refresh" type="button" disabled>Vérifier / réessayer le statut</button>
 <button id="job-check" type="button" disabled>Vérifier le travail lié</button>
 <p id="job-info" role="status">Aucun travail lié.</p>
+<section id="handoff" hidden><h2>Vérification Google du compte Mada</h2><p class="muted">La vérification est liée à ce compte et à ce client MCP. Aucun secret n’est saisi ici.</p><button id="handoff-begin" type="button" disabled>Préparer la connexion</button> <button id="handoff-open" type="button" disabled>Ouvrir Google</button> <button id="handoff-check" type="button" disabled>Vérifier le retour</button> <button id="handoff-cancel" type="button" disabled>Annuler la demande</button><p id="handoff-status" role="status"></p></section>
 <label><input id="acknowledged" type="checkbox"> J’ai terminé l’étape demandée (déclaration, pas une preuve de connexion).</label>
 <button id="resume" type="button" disabled>Demander la reprise dans le chat</button>
 <button id="clear" type="button">Annuler / réinitialiser</button></div>
@@ -186,6 +187,7 @@ const config=JSON.parse(byId("mada-config").textContent);
 const jobPattern=new RegExp(config.jobPattern);
 const reason=byId("reason"),provider=byId("provider"),ack=byId("acknowledged");
 let linkedJob="",verifiedJob="",contextSet=false,revision=0;
+let handoffId="",handoffUrl="",handoffState="",handoffBusy=false;
 const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
 function selectedRoute(){
  const p=own(config.routes,provider.value)?config.routes[provider.value]:null;
@@ -193,9 +195,15 @@ function selectedRoute(){
  const route=p.routes[reason.value]||(reason.value==="google"?p.routes.login:null);
  return typeof route==="string"?route:null;
 }
+function needsHandoff(){return config.handoffEnabled&&provider.value==="mada"&&["login","google"].includes(reason.value)}
 function updateButtons(){
  byId("job-check").disabled=!ready||!linkedJob;
- byId("resume").disabled=!ready||!ack.checked||(mode==="compat"&&typeof window.openai?.sendFollowUpMessage!=="function");
+ byId("handoff").hidden=!needsHandoff()&&!handoffId;
+ byId("handoff-begin").disabled=!ready||!needsHandoff()||handoffBusy||["pending","verified"].includes(handoffState);
+ byId("handoff-open").disabled=!ready||handoffBusy||handoffState!=="pending"||!handoffUrl;
+ byId("handoff-check").disabled=!ready||handoffBusy||!handoffId;
+ byId("handoff-cancel").disabled=!ready||handoffBusy||!handoffId||!["pending","verified"].includes(handoffState);
+ byId("resume").disabled=!ready||!ack.checked||(needsHandoff()&&handoffState!=="verified")||(mode==="compat"&&typeof window.openai?.sendFollowUpMessage!=="function");
 }
 function updateGuide(){
  byId("guide").textContent=guides[reason.value]||guides.agent;
@@ -219,6 +227,7 @@ function applyContext(value){
 function resetChoice(){
  revision++;linkedJob="";verifiedJob="";contextSet=true;
  reason.value="agent";provider.value="mada";ack.checked=false;
+ if(handoffId)byId("handoff-status").textContent="Demande conservée jusqu’à expiration. Utilisez Annuler la demande pour l’annuler côté serveur.";
  byId("job-info").textContent="Aucun travail lié.";
  updateGuide();status("Choix annulé. Aucun travail modifié.");
 }
@@ -307,12 +316,48 @@ byId("job-check").addEventListener("click",async()=>{
  }catch{if(ready&&version===revision)byId("job-info").textContent="Travail introuvable ou statut non confirmé."}
  finally{updateButtons()}
 });
+async function callHandoff(action){
+ if(!ready||handoffBusy||!config.handoffEnabled)return;
+ if(action==="begin"&&(!needsHandoff()||["pending","verified"].includes(handoffState)))return;
+ if(action!=="begin"&&!handoffId)return;
+ handoffBusy=true;ack.checked=false;updateButtons();
+ try{
+  const args=action==="begin"?{action,...(linkedJob?{jobId:linkedJob}:{})}:{action,requestId:handoffId};
+  const r=mode==="standard"?await rpc("tools/call",{name:"mada_action_handoff",arguments:args}):await window.openai.callTool("mada_action_handoff",args);
+  if(!ready)return;
+  const data=r?.structuredContent;
+  if(r?.isError||typeof data?.requestId!=="string"||data.requestId.length!==36||!jobPattern.test(data.requestId)||!["pending","verified","cancelled","expired"].includes(data.status))throw new Error("UNVERIFIED");
+  if(action!=="begin"&&data.requestId!==handoffId)throw new Error("WRONG_REQUEST");
+  if(action==="begin"&&(data.status!=="pending"||data.jobId!==(args.jobId??null)))throw new Error("WRONG_CONTEXT");
+  handoffId=data.requestId;handoffState=data.status;handoffUrl="";
+  if(data.status==="pending"){
+   const expected=new URL("/oauth/google/start",config.origin);expected.searchParams.set("purpose","action");expected.searchParams.set("request_id",handoffId);
+   if(data.url!==expected.href)throw new Error("WRONG_DESTINATION");
+   handoffUrl=expected.href;
+  }
+  byId("handoff-status").textContent=data.status==="verified"?"Compte Mada vérifié par le serveur. Aucun travail exécuté.":"État de la demande : "+data.status+".";
+ }catch{
+  handoffState="";handoffUrl="";
+  byId("handoff-status").textContent="État non confirmé. Vérifiez à nouveau ou créez une nouvelle demande.";
+ }finally{handoffBusy=false;updateButtons()}
+}
+for(const [id,action] of [["handoff-begin","begin"],["handoff-check","status"],["handoff-cancel","cancel"]])byId(id).addEventListener("click",()=>callHandoff(action));
+byId("handoff-open").addEventListener("click",async()=>{
+ if(!ready||handoffBusy||handoffState!=="pending"||!handoffUrl)return;
+ try{
+  if(mode==="standard"){const r=await rpc("ui/open-link",{url:handoffUrl});if(r?.isError)throw new Error("LINK_DENIED")}
+  else if(typeof window.openai?.openExternal==="function"){const r=await window.openai.openExternal({href:handoffUrl,redirectUrl:false});if(r?.isError)throw new Error("LINK_DENIED")}
+  else throw new Error("LINK_UNAVAILABLE");
+  byId("handoff-status").textContent="Terminez la connexion officielle, puis Vérifier le retour.";
+ }catch{byId("handoff-status").textContent="Ouverture non confirmée. Utilisez le lien officiel fourni par l’assistant."}
+});
 byId("resume").addEventListener("click",async()=>{
- if(!ready||!ack.checked)return;const button=byId("resume");button.disabled=true;
+ if(!ready||!ack.checked||(needsHandoff()&&handoffState!=="verified"))return;const button=byId("resume");button.disabled=true;
  const service=own(config.routes,provider.value)?provider.value:"mada";
  const cause=config.reasons.includes(reason.value)?reason.value:"agent";
  const linked=verifiedJob===linkedJob&&verifiedJob?" Travail lié vérifié : "+verifiedJob+".":"";
- const prompt="L’utilisateur indique avoir terminé l’étape demandée pour "+service+" ("+cause+"). Vérifie le statut et les autorisations nécessaires avant toute reprise."+linked+" Ne considère pas cette déclaration comme une preuve d’authentification. Ne rejoue pas automatiquement une opération dont le résultat est incertain.";
+ const evidence=needsHandoff()&&handoffState==="verified"?" Vérification Mada confirmée par le serveur : "+handoffId+". Contrôle encore le statut côté serveur.":"";
+ const prompt="L’utilisateur indique avoir terminé l’étape demandée pour "+service+" ("+cause+"). Vérifie le statut et les autorisations nécessaires avant toute reprise."+linked+evidence+" Ne considère pas cette déclaration comme une preuve d’authentification. Ne rejoue pas automatiquement une opération dont le résultat est incertain.";
  try{
   const sent=mode==="standard"?await rpc("ui/message",{role:"user",content:[{type:"text",text:prompt}]}):await window.openai.sendFollowUpMessage({prompt});
   if(sent?.isError)throw new Error("MESSAGE_DENIED");
