@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Use the supported LTS image; ubuntu-latest (26.04) hit an unrelated Microsoft APT 403.
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     services:
       postgres:
