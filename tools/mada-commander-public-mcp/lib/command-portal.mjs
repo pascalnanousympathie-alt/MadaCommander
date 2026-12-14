@@ -63,13 +63,13 @@ export function commandPortalHtml(){
 
 // Serialized into the existing MCP App resource. No external fetch, local storage,
 // secret bridge or automatic submission/retry. Unknown manual text stays in the field.
-export function installCommandPortal(el,rpc,getHost,commands,parse,parseDirectory){
+export function installCommandPortal(el,rpc,getHost,commands,parse,parseDirectory,installTerminal,parseLine,openSecure){
  const load=el("portal-load");
  if(!load)return;
  const target=el("portal-target"),cwd=el("portal-cwd"),up=el("portal-up"),browse=el("portal-browse"),browseCheck=el("portal-browse-check"),folder=el("portal-folder"),browseStatus=el("portal-browse-status"),command=el("portal-command"),manual=el("portal-manual"),manualRow=el("portal-manual-row"),timeout=el("portal-timeout"),preview=el("portal-preview"),approve=el("portal-approve"),send=el("portal-send"),check=el("portal-check"),fresh=el("portal-new"),reconciled=el("portal-reconciled"),reconcileRow=el("portal-reconcile-row"),status=el("portal-status"),result=el("portal-result");
  const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,alias=/^[a-z][a-z0-9_-]{0,39}$/;
  let projects=[],busy=false,job=null,uncertain=false,finished=false,approval=null;
- let browseJob=null,folderContext=null,folders=[];
+ let browseJob=null,folderContext=null,folders=[],terminalController=null;
  const tell=s=>{status.textContent=s;};
  const chosen=()=>projects.find(p=>p.key===target.value);
  const selected=()=>parse(command.value==="__manual__"?manual.value:command.value,commands);
@@ -98,6 +98,7 @@ export function installCommandPortal(el,rpc,getHost,commands,parse,parseDirector
   reconcileRow.hidden=!uncertain;
   reconciled.disabled=busy||!uncertain;
   fresh.disabled=busy||(!finished&&!(uncertain&&reconciled.checked));
+  terminalController?.sync();
  }
  function resetApproval(){approval=null;approve.checked=false;sync();}
  function resetOptions(){
@@ -227,4 +228,5 @@ export function installCommandPortal(el,rpc,getHost,commands,parse,parseDirector
   resetOptions();resetApproval();tell("Nouveau cycle : rechargez les projets et confirmez la nouvelle commande.");
  });
  resetOptions();resetApproval();
+ if(typeof installTerminal==="function")terminalController=installTerminal(el,call,directoryContext,parseLine,openSecure);
 }

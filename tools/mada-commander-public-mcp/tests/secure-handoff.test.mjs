@@ -10,7 +10,7 @@ test("only the existing connection help gains UI metadata and schemas are preser
  assert.deepEqual(result[1].inputSchema,tools[1].inputSchema);
  assert.deepEqual(result[1].annotations,tools[1].annotations);
  assert.equal(result[1]._meta.ui.resourceUri,HANDOFF_URI);
- assert.equal(HANDOFF_URI,"ui://mada-commander/secure-interaction-v3.html");
+ assert.equal(HANDOFF_URI,"ui://mada-commander/secure-interaction-v4.html");
  assert.equal(result[1]._meta["openai/outputTemplate"],HANDOFF_URI);
  assert.equal(tools[1]._meta,undefined);
 });
@@ -22,6 +22,7 @@ test("only fixed official destinations; OTP never opens a new challenge",()=>{
   }
   assert.equal(resolveDestination(service,"otp"),null);
   assert.equal(resolveDestination(service,"alternative"),null);
+  assert.equal(resolveDestination(service,"local"),null);
  }
  for(const service of ["__proto__","constructor","https://evil.example","current"])assert.equal(resolveDestination(service,"login"),null);
  assert.equal(resolveDestination("github","__proto__"),null);
@@ -34,10 +35,10 @@ test("static component has a bounded nonsecret command field but no secret form 
  const nodes=walk(parse(r.text));
  assert.ok(nodes.some(n=>n.tagName==="select"));
  assert.equal(nodes.filter(n=>["form","textarea","iframe","object","embed"].includes(n.tagName)).length,0);
- const inputs=nodes.filter(n=>n.tagName==="input");assert.equal(inputs.length,4);
+ const inputs=nodes.filter(n=>n.tagName==="input");assert.equal(inputs.length,9);
  const attrs=n=>Object.fromEntries(n.attrs.map(a=>[a.name,a.value]));const fields=inputs.map(attrs);
- assert.deepEqual(fields.map(a=>[a.id,a.type]).sort(),[["portal-approve","checkbox"],["portal-cwd","text"],["portal-manual","text"],["portal-reconciled","checkbox"]]);
- assert.equal(fields.find(a=>a.id==="portal-manual").maxlength,"180");assert.equal(fields.find(a=>a.id==="portal-cwd").maxlength,"240");assert.ok(fields.every(a=>a.autocomplete==="off"&&!Object.hasOwn(a,"name")));
+ assert.deepEqual(fields.map(a=>[a.id,a.type]).sort(),[["portal-approve","checkbox"],["portal-cwd","text"],["portal-manual","text"],["portal-reconciled","checkbox"],["shell-line","text"],["shell-line-approve","checkbox"],["shell-open-approve","checkbox"],["shell-reconciled","checkbox"],["shell-stop-approve","checkbox"]]);
+ assert.equal(fields.find(a=>a.id==="portal-manual").maxlength,"180");assert.equal(fields.find(a=>a.id==="portal-cwd").maxlength,"240");assert.equal(fields.find(a=>a.id==="shell-line").maxlength,"1000");assert.ok(fields.every(a=>a.autocomplete==="off"&&!Object.hasOwn(a,"name")));
  assert.ok(nodes.filter(n=>n.tagName==="button").every(n=>n.attrs.some(a=>a.name==="type"&&a.value==="button")));
  assert.ok(nodes.filter(n=>n.tagName==="script").every(n=>!n.attrs.some(a=>a.name==="src")));
 });
@@ -73,7 +74,7 @@ test("host bridge uses a bounded long tool deadline and ignores unrelated host m
  const script=handoffHtml().split("<script>")[1].split("</script>")[0];
  vm.runInNewContext(script,{window:win,document:{getElementById:id=>nodes[id],createElement:()=>({value:"",textContent:""}),documentElement:{scrollHeight:300},body:{}},setTimeout(fn,ms){timers.push({fn,ms});return timers.length;},clearTimeout(){}});
  assert.equal(timers[0].ms,15000);
- const init=sent.find(m=>m.method==="ui/initialize");assert.equal(init.params.appInfo.version,"3.0.0");
+ const init=sent.find(m=>m.method==="ui/initialize");assert.equal(init.params.appInfo.version,"4.0.0");
  listener({source:parent,data:{jsonrpc:"2.0",id:init.id,result:{protocolVersion:"2026-01-26",hostCapabilities:{}}}});
  await Promise.resolve();await Promise.resolve();
  const action=nodes["portal-load"].handlers.click();
