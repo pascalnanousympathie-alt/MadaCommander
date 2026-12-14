@@ -187,7 +187,7 @@ const config=JSON.parse(byId("mada-config").textContent);
 const jobPattern=new RegExp(config.jobPattern);
 const reason=byId("reason"),provider=byId("provider"),ack=byId("acknowledged");
 let linkedJob="",verifiedJob="",contextSet=false,revision=0;
-let handoffId="",handoffUrl="",handoffState="",handoffBusy=false;
+let handoffId="",handoffUrl="",handoffState="",handoffBusy=false,handoffJobId=null,handoffExpiresAt=0;
 const own=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
 function selectedRoute(){
  const p=own(config.routes,provider.value)?config.routes[provider.value]:null;
@@ -196,6 +196,7 @@ function selectedRoute(){
  return typeof route==="string"?route:null;
 }
 function needsHandoff(){return config.handoffEnabled&&provider.value==="mada"&&["login","google"].includes(reason.value)}
+function handoffVerifiedForContext(){return handoffState==="verified"&&handoffJobId===(linkedJob||null)&&Date.now()<handoffExpiresAt}
 function updateButtons(){
  byId("job-check").disabled=!ready||!linkedJob;
  byId("handoff").hidden=!needsHandoff()&&!handoffId;
@@ -203,7 +204,7 @@ function updateButtons(){
  byId("handoff-open").disabled=!ready||handoffBusy||handoffState!=="pending"||!handoffUrl;
  byId("handoff-check").disabled=!ready||handoffBusy||!handoffId;
  byId("handoff-cancel").disabled=!ready||handoffBusy||!handoffId||!["pending","verified"].includes(handoffState);
- byId("resume").disabled=!ready||!ack.checked||(needsHandoff()&&handoffState!=="verified")||(mode==="compat"&&typeof window.openai?.sendFollowUpMessage!=="function");
+ byId("resume").disabled=!ready||!ack.checked||(needsHandoff()&&!handoffVerifiedForContext())||(mode==="compat"&&typeof window.openai?.sendFollowUpMessage!=="function");
 }
 function updateGuide(){
  byId("guide").textContent=guides[reason.value]||guides.agent;
@@ -327,9 +328,11 @@ async function callHandoff(action){
   if(!ready)return;
   const data=r?.structuredContent;
   if(r?.isError||typeof data?.requestId!=="string"||data.requestId.length!==36||!jobPattern.test(data.requestId)||!["pending","verified","cancelled","expired"].includes(data.status))throw new Error("UNVERIFIED");
-  if(action!=="begin"&&data.requestId!==handoffId)throw new Error("WRONG_REQUEST");
+  if(action!=="begin"&&(data.requestId!==handoffId||data.jobId!==handoffJobId))throw new Error("WRONG_REQUEST");
   if(action==="begin"&&(data.status!=="pending"||data.jobId!==(args.jobId??null)))throw new Error("WRONG_CONTEXT");
-  handoffId=data.requestId;handoffState=data.status;handoffUrl="";
+  const expiry=Date.parse(data.expiresAt);
+  if(!Number.isFinite(expiry))throw new Error("INVALID_EXPIRY");
+  handoffId=data.requestId;handoffState=data.status;handoffJobId=data.jobId;handoffExpiresAt=expiry;handoffUrl="";
   if(data.status==="pending"){
    const expected=new URL("/oauth/google/start",config.origin);expected.searchParams.set("purpose","action");expected.searchParams.set("request_id",handoffId);
    if(data.url!==expected.href)throw new Error("WRONG_DESTINATION");
@@ -352,11 +355,11 @@ byId("handoff-open").addEventListener("click",async()=>{
  }catch{byId("handoff-status").textContent="Ouverture non confirmée. Utilisez le lien officiel fourni par l’assistant."}
 });
 byId("resume").addEventListener("click",async()=>{
- if(!ready||!ack.checked||(needsHandoff()&&handoffState!=="verified"))return;const button=byId("resume");button.disabled=true;
+ if(!ready||!ack.checked||(needsHandoff()&&!handoffVerifiedForContext()))return;const button=byId("resume");button.disabled=true;
  const service=own(config.routes,provider.value)?provider.value:"mada";
  const cause=config.reasons.includes(reason.value)?reason.value:"agent";
  const linked=verifiedJob===linkedJob&&verifiedJob?" Travail lié vérifié : "+verifiedJob+".":"";
- const evidence=needsHandoff()&&handoffState==="verified"?" Vérification Mada confirmée par le serveur : "+handoffId+". Contrôle encore le statut côté serveur.":"";
+ const evidence=needsHandoff()&&handoffVerifiedForContext()?" Vérification Mada confirmée par le serveur : "+handoffId+". Contrôle encore le statut côté serveur.":"";
  const prompt="L’utilisateur indique avoir terminé l’étape demandée pour "+service+" ("+cause+"). Vérifie le statut et les autorisations nécessaires avant toute reprise."+linked+evidence+" Ne considère pas cette déclaration comme une preuve d’authentification. Ne rejoue pas automatiquement une opération dont le résultat est incertain.";
  try{
   const sent=mode==="standard"?await rpc("ui/message",{role:"user",content:[{type:"text",text:prompt}]}):await window.openai.sendFollowUpMessage({prompt});

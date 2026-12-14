@@ -44,7 +44,7 @@ const googleSubA = marker + ":A";
 const googleSubB = marker + ":B";
 const rateKeys = [
   "mcp-tool:" + userA, "mcp-tool:" + userB, "web-jobs:" + userA, "web-jobs:" + userB,
-  "action-handoff-begin:" + userA, "action-handoff-begin:" + userB,
+  "action-handoff-begin:" + userA, "action-handoff-begin:" + userB, "google-start:127.0.0.1", "google-start:::ffff:127.0.0.1",
   "oauth-token:" + fixtureAddress, "oauth-revoke:" + fixtureAddress,
   "pair-code:" + userA, "pair-code:" + userB,
   "account-delete:" + userA, "account-delete:" + userB,
@@ -286,6 +286,22 @@ try {
       [hashToken(otherAccess),userA,"tenant-other-client",[REQUIRED_SCOPE],base]);
     assert.equal((await rpc(otherAccess,"mada_action_handoff",statusArgs)).body.result.isError,true);
     const client=await pendingGoogleHandoff(request.requestId,base,query);assert.equal(client,"tenant-test-client");
+    // Verify the actual browser start and callback boundary without contacting Google.
+    const start=await fetch(request.url,{redirect:"manual",signal:AbortSignal.timeout(5000)});
+    assert.equal(start.status,302);
+    const google=new URL(start.headers.get("location"));
+    assert.equal(google.origin,"https://accounts.google.com");
+    const oauthState=google.searchParams.get("state");
+    const cookie=start.headers.get("set-cookie");
+    assert.ok(cookie?.includes("HttpOnly")&&cookie.includes("SameSite=Lax"));
+    const stateRow=await query("SELECT action_browser_hash FROM mada_google_states WHERE state_hash=$1 AND purpose='action_google'",[hashToken(oauthState)]);
+    assert.equal(stateRow.rowCount,1);
+    assert.ok(stateRow.rows[0].action_browser_hash);
+    const callback=base+"/oauth/google/callback?state="+encodeURIComponent(oauthState)+"&code=fixture-only";
+    assert.equal((await fetch(callback,{redirect:"manual",signal:AbortSignal.timeout(5000)})).status,400);
+    assert.equal((await fetch(base+"/oauth/google/callback?state="+request.requestId+"&code=fixture-only",{headers:{cookie:cookie.split(";")[0]},redirect:"manual",signal:AbortSignal.timeout(5000)})).status,400);
+    assert.equal((await query("SELECT 1 FROM mada_google_states WHERE state_hash=$1",[hashToken(oauthState)])).rowCount,1);
+    await query("DELETE FROM mada_google_states WHERE state_hash=$1 AND purpose='action_google'",[hashToken(oauthState)]);
     const wrongHash=hashToken(randomToken(32)),rightHash=hashToken(randomToken(32));
     assert.equal(await completeGoogleHandoff(request.requestId,{sub:googleSubB,email_verified:true},client,base,wrongHash,query),false);
     assert.equal(await completeGoogleHandoff(request.requestId,{sub:googleSubA,email_verified:false},client,base,wrongHash,query),false);

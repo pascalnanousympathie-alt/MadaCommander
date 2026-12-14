@@ -65,6 +65,13 @@ function clearSessionCookie(res, base) {
   res.setHeader("Set-Cookie", COOKIE_NAME + "=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0" + secure);
 }
 
+function actionCookieName(base) {
+  return new URL(base).protocol === "https:" ? "__Host-mada-action-state" : "mada-action-state";
+}
+function actionCookie(base, value, maxAge=600) {
+  return actionCookieName(base)+"="+encodeURIComponent(value)+"; Path=/; HttpOnly; SameSite=Lax; Max-Age="+maxAge+
+    (new URL(base).protocol==="https:"?"; Secure":"");
+}
 async function readBody(req) {
   if (req.body !== undefined && req.body !== null) {
     if (typeof req.body === "string" || Buffer.isBuffer(req.body)) {
@@ -555,11 +562,21 @@ async function handleGoogleStart(req, res, url) {
     if (!txn.rowCount) return jsonError(res, 400, "invalid_request", "The authorization request expired. Start the connection again.");
   }
   const state = randomToken(32);
-  await traceOAuthStep(req, "google-start", "google_state_insert", () => query(
-    "INSERT INTO mada_google_states (state_hash, purpose, transaction_id, expires_at) VALUES ($1,$2,$3,now() + interval '15 minutes')",
-    [hashToken(state), purpose, transactionId]
-  ));
   const base = getPublicBase();
+  let browserNonce=null;
+  if (purpose === "action_google") {
+    browserNonce=randomToken(32);
+    await traceOAuthStep(req,"google-start","action_google_state_insert",()=>query(
+      "INSERT INTO mada_google_states(state_hash,purpose,transaction_id,expires_at,action_browser_hash) VALUES($1,'action_google',$2,now()+interval '10 minutes',$3)",
+      [hashToken(state),transactionId,hashToken(browserNonce)]
+    ));
+  } else {
+    // Existing normal Google flows work even before the optional candidate migration.
+    await traceOAuthStep(req, "google-start", "google_state_insert", () => query(
+      "INSERT INTO mada_google_states (state_hash, purpose, transaction_id, expires_at) VALUES ($1,$2,$3,now() + interval '15 minutes')",
+      [hashToken(state), purpose, transactionId]
+    ));
+  }
   const redirectUri = base + "/oauth/google/callback";
   const google = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   google.searchParams.set("client_id", process.env.GOOGLE_OAUTH_CLIENT_ID);
@@ -569,7 +586,7 @@ async function handleGoogleStart(req, res, url) {
   google.searchParams.set("state", state);
   google.searchParams.set("include_granted_scopes", "true");
   google.searchParams.set("prompt", "select_account");
-  return redirect(res, google.toString());
+  return redirect(res, google.toString(), browserNonce?{"Set-Cookie":actionCookie(base,browserNonce)}:{});
 }
 
 async function handleGoogleCallback(req, res, url) {
@@ -578,14 +595,26 @@ async function handleGoogleCallback(req, res, url) {
   const state = url.searchParams.get("state") || "";
   const googleCode = url.searchParams.get("code") || "";
   if (!state || !googleCode || url.searchParams.get("error")) return jsonError(res, 400, "access_denied", "Google sign-in was cancelled or failed.");
-  const stateResult = await query(
-    "DELETE FROM mada_google_states WHERE state_hash = $1 AND expires_at > now() AND purpose IN ('dashboard','mcp','action_google') RETURNING purpose, transaction_id",
+  const base = getPublicBase();
+  let stateResult = await query(
+    "DELETE FROM mada_google_states WHERE state_hash = $1 AND expires_at > now() AND purpose IN ('dashboard','mcp') RETURNING purpose, transaction_id",
     [hashToken(state)]
   );
-  if (!stateResult.rowCount) return jsonError(res, 400, "invalid_request", "The sign-in session expired. Start again.");
+  if (!stateResult.rowCount && secureHandoffEnabled()) {
+    // The request ID itself can never be used as an OAuth state. The callback
+    // needs the browser-only nonce set at the official start endpoint.
+    let nonce="";
+    try {nonce=parseCookies(req.headers.cookie)[actionCookieName(base)]||"";} catch {}
+    if(nonce && nonce.length<=128){
+      stateResult=await query(
+        "DELETE FROM mada_google_states WHERE state_hash=$1 AND purpose='action_google' AND expires_at>now() AND action_browser_hash=$2 RETURNING purpose,transaction_id",
+        [hashToken(state),hashToken(nonce)]
+      );
+      if(stateResult.rowCount)res.setHeader("Set-Cookie",actionCookie(base,"",0));
+    }
+  }
+  if (!stateResult.rowCount) return jsonError(res, 400, "invalid_request", "The sign-in session expired or does not belong to this browser. Start again.");
   const stateRow = stateResult.rows[0];
-  if (stateRow.purpose === "action_google" && !secureHandoffEnabled()) return jsonError(res,404,"not_found");
-  const base = getPublicBase();
   const redirectUri = base + "/oauth/google/callback";
   const tokenResponse = await traceOAuthStep(req, "google-callback", "google_token_exchange", () => fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -619,6 +648,7 @@ async function handleGoogleCallback(req, res, url) {
     const verified=await completeGoogleHandoff(stateRow.transaction_id,profile,clientId,base,hashToken(sessionToken),query);
     if (!verified) return html(res,403,"<!doctype html><meta charset=utf-8><title>Verification refused</title><p>Choose the Google account already linked to your Mada Commander account. No verification was completed.</p>");
     setSessionCookie(res,sessionToken,base);
+    res.setHeader("Set-Cookie",[res.getHeader("Set-Cookie"),actionCookie(base,"",0)]);
     return html(res,200,"<!doctype html><meta charset=utf-8><title>Account verified</title><p>Mada account verified. Return to your assistant and check the verification status. No command was executed.</p>");
   }
   const userId = crypto.randomUUID();

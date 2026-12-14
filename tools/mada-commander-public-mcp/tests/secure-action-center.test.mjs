@@ -4,6 +4,7 @@ import vm from "node:vm";
 import { ACTION_CENTER_URI, ACTION_CENTER_MIME, actionCenterTools, actionCenterDescriptor, actionCenterResource } from "../lib/secure-action-center.mjs";
 import { validateExtra } from "../lib/catalog.mjs";
 import { validSupportContext } from "../lib/secure-action-center.mjs";
+import { validHandoffArgs } from "../lib/secure-handoff.mjs";
 test("action center adds UI only to existing authenticated support tool",()=>{
  const input=[{name:"mada_support",inputSchema:{type:"object",properties:{},required:[]},securitySchemes:[{type:"oauth2",scopes:["mada:workspace"]}],annotations:{readOnlyHint:true}},{name:"mada_agent_status"},{name:"mada_job_status",inputSchema:{type:"object",properties:{jobId:{type:"string"}},required:["jobId"]}}];
  const result=actionCenterTools(input);
@@ -56,12 +57,23 @@ test("panel host bridge calls only status and fixed user-requested follow-up",as
  const sent=[];
  let onmessage;
  const jobId="12345678-1234-1234-1234-123456789abc";
+ const handoffId="abcdef01-1234-1234-1234-123456789abc";
+ const handoffUrl="https://mada.example/oauth/google/start?purpose=action&request_id="+handoffId;
+ let handoffStatus="pending";
  const mockWindow={parent:{postMessage(message){sent.push(message);if(message.id){
-   const result=message.method==="tools/call"?(message.params.name==="mada_job_status"?{structuredContent:{jobId,status:"failed",result:null,error:""}}:{structuredContent:{agents:[{connected:true},{connected:false}]}}):{};
+   let result={};
+   if(message.method==="tools/call"){
+     if(message.params.name==="mada_job_status")result={structuredContent:{jobId,status:"failed",result:null,error:""}};
+     else if(message.params.name==="mada_action_handoff"){
+       const action=message.params.arguments.action;
+       handoffStatus=action==="begin"?"pending":action==="cancel"?"cancelled":"verified";
+       result={structuredContent:{requestId:handoffId,status:handoffStatus,jobId:null,expiresAt:new Date(Date.now()+600000).toISOString(),url:handoffStatus==="pending"?handoffUrl:null}};
+     }else result={structuredContent:{agents:[{connected:true},{connected:false}]}};
+   }
    queueMicrotask(()=>onmessage({source:mockWindow.parent,data:{jsonrpc:"2.0",id:message.id,result}}));
  }}},addEventListener(type,handler){if(type==="message")onmessage=handler}};
- const resource=actionCenterResource("https://mada.example").text;
- for(const id of ["reason","provider","guide","destination","status","clear","refresh","resume","account","devices","job-check","job-info","acknowledged","mada-config"]){
+ const resource=actionCenterResource("https://mada.example",{handoffEnabled:true}).text;
+ for(const id of ["reason","provider","guide","destination","status","clear","refresh","resume","account","devices","job-check","job-info","acknowledged","mada-config","handoff","handoff-begin","handoff-open","handoff-check","handoff-cancel","handoff-status"]){
   elements.set(id,{value:id==="provider"?"mada":"agent",textContent:"",disabled:true,checked:false,hidden:false,href:"https://mada.example/#connect",handlers:{},removeAttribute(key){delete this[key]},addEventListener(type,fn){this.handlers[type]=fn}});
  }
  elements.get("mada-config").textContent=resource.match(/<script id="mada-config" type="application\/json">([^<]*)<\/script>/)[1];
@@ -96,4 +108,36 @@ test("panel host bridge calls only status and fixed user-requested follow-up",as
  const before=sent.length;
  elements.get("clear").handlers.click();
  assert.equal(sent.length,before);
+ // A checkbox cannot stand in for verified Google re-authentication.
+ elements.get("reason").value="login";
+ elements.get("reason").handlers.change();
+ elements.get("acknowledged").checked=true;
+ elements.get("acknowledged").handlers.change();
+ assert.equal(elements.get("resume").disabled,true);
+ const beforeBegin=sent.length;
+ await elements.get("resume").handlers.click();
+ assert.equal(sent.length,beforeBegin);
+ await elements.get("handoff-begin").handlers.click();
+ assert.equal(sent.at(-1).params.name,"mada_action_handoff");
+ assert.equal(sent.at(-1).params.arguments.action,"begin");
+ assert.equal(elements.get("handoff-open").disabled,false);
+ await elements.get("handoff-open").handlers.click();
+ assert.equal(sent.at(-1).method,"ui/open-link");
+ assert.equal(sent.at(-1).params.url,handoffUrl);
+ await elements.get("handoff-check").handlers.click();
+ assert.match(elements.get("handoff-status").textContent,/Compte Mada vérifié/);
+ assert.equal(elements.get("resume").disabled,true);
+ elements.get("acknowledged").checked=true;
+ elements.get("acknowledged").handlers.change();
+ assert.equal(elements.get("resume").disabled,false);
+ await elements.get("handoff-cancel").handlers.click();
+ assert.equal(elements.get("resume").disabled,true);
+ assert.match(elements.get("handoff-status").textContent,/cancelled/);
+});
+test("handoff input accepts only closed non-secret actions",()=>{
+ const id="abcdef01-1234-1234-1234-123456789abc";
+ assert.equal(validHandoffArgs({action:"begin",jobId:id}),true);
+ assert.equal(validHandoffArgs({action:"status",requestId:id}),true);
+ assert.equal(validHandoffArgs({action:"cancel",requestId:id}),true);
+ for(const args of [{action:"begin",password:"fixture"},{action:"begin",url:"https://example.invalid"},{action:"status",requestId:"bad"},{action:"cancel",requestId:id,jobId:id},{action:"begin",requestId:id},{action:"approve",requestId:id}])assert.equal(validHandoffArgs(args),false);
 });

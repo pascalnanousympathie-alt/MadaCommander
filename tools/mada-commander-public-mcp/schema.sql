@@ -36,12 +36,13 @@ ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_owner_id t
 ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_client_id text;
 ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_job_id text;
 ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_status text;
+ALTER TABLE public.mada_google_states ADD COLUMN IF NOT EXISTS action_browser_hash char(64);
 ALTER TABLE public.mada_google_states DROP CONSTRAINT IF EXISTS mada_google_states_purpose_check;
 ALTER TABLE public.mada_google_states ADD CONSTRAINT mada_google_states_purpose_check CHECK (purpose IN ('dashboard','mcp','action_request','action_google'));
 ALTER TABLE public.mada_google_states DROP CONSTRAINT IF EXISTS mada_google_states_action_context_check;
 ALTER TABLE public.mada_google_states ADD CONSTRAINT mada_google_states_action_context_check CHECK (
-  (purpose='action_request' AND action_owner_id IS NOT NULL AND action_client_id IS NOT NULL AND action_status IS NOT NULL AND action_status IN ('pending','verified','cancelled') AND transaction_id IS NULL)
-  OR (purpose<>'action_request' AND action_owner_id IS NULL AND action_client_id IS NULL AND action_job_id IS NULL AND action_status IS NULL)
+  (purpose='action_request' AND action_owner_id IS NOT NULL AND action_client_id IS NOT NULL AND action_status IS NOT NULL AND action_status IN ('pending','verified','cancelled') AND transaction_id IS NULL AND action_browser_hash IS NULL)
+  OR (purpose<>'action_request' AND action_owner_id IS NULL AND action_client_id IS NULL AND action_job_id IS NULL AND action_status IS NULL AND ((purpose='action_google' AND action_browser_hash IS NOT NULL AND transaction_id IS NOT NULL) OR (purpose<>'action_google' AND action_browser_hash IS NULL)))
 );
 
 CREATE TABLE IF NOT EXISTS mada_oauth_authorization_requests (
