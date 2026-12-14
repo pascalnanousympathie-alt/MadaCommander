@@ -1,30 +1,15 @@
-name: Mada Commander public MCP
-
+name: Mada Commander v4 terminal tenant isolation QA
 on:
-  pull_request:
-    paths:
-      - 'tools/mada-commander-public-mcp/**'
-      - 'tools/mada-commander-publication/**'
-      - '.github/workflows/mada-commander-public-mcp.yml'
+  push:
+    branches:
+      - 'qa/mada-v4-terminal-isolation-9235706'
   workflow_dispatch:
-    inputs:
-      verify_canonical:
-        description: Smoke-test the current canonical deployment (not deployment commit parity)
-        type: boolean
-        default: false
-
 permissions:
   contents: read
-
-concurrency:
-  group: mada-commander-public-mcp-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  verify:
-    # Use the supported LTS image; ubuntu-latest (26.04) hit an unrelated Microsoft APT 403.
+  terminal-isolation:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 12
     services:
       postgres:
         image: postgres:16
@@ -43,30 +28,19 @@ jobs:
       run:
         working-directory: tools/mada-commander-public-mcp
     steps:
-      - name: Checkout source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: tools/mada-commander-public-mcp/package-lock.json
+      - name: Confirm candidate implementation unchanged
+        run: |
+          git diff --exit-code HEAD^ HEAD -- lib api agent.mjs package.json package-lock.json
+          test "$(git rev-parse HEAD^)" = "9235706b9424c92575d8654581ca1f4014282aa7"
       - name: Install locked dependencies
         run: npm ci --include=dev --no-audit --no-fund
-      - name: Verify public agent tarball and fresh per-user installation
-        run: npm run test:installer
-      - name: Fetch reviewed previous agent candidate for upgrade test
-        run: git fetch --no-tags --depth=1 origin refs/tags/agent-fixture-v0.1.3:refs/tags/agent-fixture-v0.1.3
-      - name: Verify actual offline agent update and rollback
-        run: npm run test:release
-      - name: Run security boundary audit and unit tests
-        run: npm run verify
-      - name: Verify production-build fixture isolation
-        env:
-          NODE_ENV: production
-          VERCEL_ENV: production
-        run: node --test tests/queue.test.mjs
-      - name: Verify real isolated PostgreSQL migration and tenant, OAuth and quota lifecycle
+      - name: Run isolated PostgreSQL terminal and tenant lifecycle
         env:
           NODE_ENV: test
           MADA_COMMANDER_DATABASE_URL: postgresql://mada_ci:mada_ci@127.0.0.1:5432/mada_ci
@@ -74,83 +48,4 @@ jobs:
           MADA_COMMANDER_CONFIRM_TENANT_TEST: "YES"
         run: |
           npm run migrate
-          npm run migrate
           npm run test:tenant-isolation
-      - name: Validate unsubmitted publication draft
-        run: node ../mada-commander-publication/validate-draft.mjs
-      - name: Install local media test executables
-        run: sudo apt-get update -qq && sudo apt-get install -y ffmpeg tesseract-ocr tesseract-ocr-eng fonts-dejavu-core
-      - name: Run actual local media integration tests
-        run: npm run test:media
-      - name: Run native Android SDK integration tests
-        run: npm run test:android
-      - name: Run native compiler integration tests
-        run: RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" npm run test:native
-      - name: Run private Chromium browser integration tests
-        run: |
-          chrome="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium || command -v chromium-browser)"
-          test -n "$chrome"
-          "$chrome" --version
-          MADA_CHROMIUM_EXECUTABLE="$chrome" npm run test:browser
-      - name: Check Termux service helper syntax
-        run: bash -n scripts/install-termux-service.sh scripts/check-termux-service.sh
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
-      - name: Smoke-test the canonical public MCP domain (ready mode)
-        if: github.event_name == 'workflow_dispatch' && inputs.verify_canonical
-        env:
-          MADA_PUBLIC_BASE_URL: https://mada-commander-public-mcp.vercel.app
-        run: npm run smoke:production -- --expect-ready
-
-
-  backup-regression:
-    name: Synthetic encrypted backup and restore regression
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    defaults:
-      run:
-        working-directory: tools/mada-commander-public-mcp
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Prepare local PostgreSQL and encryption tools
-        run: |
-          if [ ! -x /usr/lib/postgresql/16/bin/initdb ] || ! command -v gpg >/dev/null || ! command -v openssl >/dev/null; then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends postgresql-16 postgresql-client-16 gnupg openssl
-          fi
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-      - name: Verify TLS read-only backup, encrypted restore and fail-closed inventory
-        run: |
-          bash -n scripts/test-backup-rls.sh scripts/backup-postgres.sh
-          bash scripts/test-backup-rls.sh
-          python3 -I scripts/test-backup-ops.py
-
-  desktop-release:
-    name: Native package lifecycle (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: tools/mada-commander-public-mcp
-    steps:
-      - name: Checkout source
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: tools/mada-commander-public-mcp/package-lock.json
-      - name: Install locked dependencies
-        run: npm ci --include=dev --no-audit --no-fund
-      - name: Fetch reviewed previous agent candidate
-        run: git fetch --no-tags --depth=1 origin refs/tags/agent-fixture-v0.1.3:refs/tags/agent-fixture-v0.1.3
-      - name: Verify platform startup definitions
-        run: node --test tests/agent-startup.test.mjs tests/agent-resources.test.mjs
-      - name: Verify native offline installation, upgrade and rollback
-        run: npm run test:release

@@ -260,6 +260,59 @@ try {
   assert.equal((await localApi("/api/jobs",sessionA,{action:"cancel",jobId:ordinaryId},"cookie")).status,200);
   pass("high-priority independent diagnostics precede fresh normal jobs without parallel claims");
 
+  // Terminal protocol: use two synthetic tenants, no device shell or live credentials.
+  const terminalTarget={projectId:"shared",agentId:agentA};
+  const sessionFixture=crypto.randomUUID();
+  const terminalCross=await rpc(accessB,"mada_terminal_start",{...terminalTarget,directory:"."});
+  assert.equal(terminalCross.body.result.isError,true);
+  const startTerminal=await rpc(accessA,"mada_terminal_start",{...terminalTarget,directory:"."});
+  assert.equal(startTerminal.body.result.isError,false);
+  const terminalJob=startTerminal.body.result.structuredContent.jobId;
+  assert.equal(startTerminal.body.result.structuredContent.operation,"terminal_start");
+  assert.equal((await rpc(accessB,"mada_job_status",{jobId:terminalJob})).body.result.isError,true);
+  assert.equal((await localApi("/api/agent/poll",tokenB,{recoveryProtocol:1})).body.job,null);
+  const startClaim=await localApi("/api/agent/poll",tokenA,{recoveryProtocol:1});
+  assert.equal(startClaim.body.job.jobId,terminalJob);
+  assert.equal(startClaim.body.job.profile,"extended");
+  const startResult={operation:"terminal_start",data:{sessionId:sessionFixture,running:true,exitCode:null}};
+  assert.equal((await localApi("/api/agent/complete",tokenB,{jobId:terminalJob,status:"succeeded",result:startResult})).status,404);
+  assert.equal((await localApi("/api/agent/complete",tokenA,{jobId:terminalJob,status:"succeeded",result:{...startResult,operation:"terminal_read"}})).status,400);
+  assert.equal((await localApi("/api/agent/complete",tokenA,{jobId:terminalJob,status:"succeeded",result:startResult})).status,200);
+  const terminalStatus=(await rpc(accessA,"mada_job_status",{jobId:terminalJob})).body.result.structuredContent;
+  assert.equal(terminalStatus.status,"succeeded");
+  assert.equal(terminalStatus.result.operation,"terminal_start");
+  assert.equal(terminalStatus.result.data.sessionId,sessionFixture);
+  assert.equal((await rpc(accessB,"mada_job_status",{jobId:terminalJob})).body.result.isError,true);
+  pass("terminal start extended result is owner-bound and wrong operation is rejected");
+
+  for(const [tool,args] of [
+    ["mada_terminal_input",{sessionId:sessionFixture,line:"pwd"}],
+    ["mada_terminal_read",{sessionId:sessionFixture,cursor:0}],
+    ["mada_terminal_close",{sessionId:sessionFixture}],
+    ["mada_process_stop",{sessionId:sessionFixture}]
+  ]){
+    assert.equal((await rpc(accessB,tool,{...terminalTarget,...args})).body.result.isError,true);
+  }
+  pass("cross-tenant terminal input, read, close and stop are denied");
+
+  const readJob=(await rpc(accessA,"mada_terminal_read",{...terminalTarget,sessionId:sessionFixture,cursor:0})).body.result.structuredContent.jobId;
+  assert.equal((await localApi("/api/agent/poll",tokenA,{recoveryProtocol:1})).body.job.jobId,readJob);
+  const readResult={operation:"terminal_read",data:{sessionId:sessionFixture,running:false,exitCode:0,output:"FIXTURE_DONE",nextCursor:12,truncated:false}};
+  assert.equal((await localApi("/api/agent/complete",tokenA,{jobId:readJob,status:"succeeded",result:readResult})).status,200);
+  const duplicate=await localApi("/api/agent/complete",tokenA,{jobId:readJob,status:"succeeded",result:readResult});
+  assert.equal(duplicate.status,200);
+  assert.equal(duplicate.body.alreadySettled,true);
+  const recovered=await localApi("/api/agent/complete",tokenA,{jobId:readJob,status:"failed",recovery:true});
+  assert.equal(recovered.status,200);
+  assert.equal(recovered.body.alreadySettled,true);
+  const finalRead=(await rpc(accessA,"mada_job_status",{jobId:readJob})).body.result.structuredContent;
+  assert.equal(finalRead.status,"succeeded");
+  assert.equal(finalRead.result.data.exitCode,0);
+  assert.equal(finalRead.result.data.output,"FIXTURE_DONE");
+  assert.equal((await rpc(accessB,"mada_job_status",{jobId:readJob})).body.result.isError,true);
+  pass("terminal read final exit state survives duplicate acknowledgement and recovery without replay");
+
+
   // Exercise actual local OAuth token routes without Google credentials, an
   // external redirect, or a real user session. Never print fixture tokens.
   process.env.MADA_OAUTH_CLIENT_IDS = [fixtureClient, otherClient].join(",");
