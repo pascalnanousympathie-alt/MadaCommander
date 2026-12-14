@@ -9,15 +9,6 @@ import { webOperations } from "./web-catalog.mjs";
 import { dataOperations } from "./data-catalog.mjs";
 import { aiOperations } from "./ai-catalog.mjs";
 
-const supportReasons = Object.freeze(["agent","google","login","mfa","key","reset","permission","retry"]);
-const supportProviders = Object.freeze(["mada","google","github","microsoft","apple","cloudflare","vercel"]);
-const supportJobPattern = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
-const supportProperties = {
-  reason: { type: "string", enum: supportReasons },
-  provider: { type: "string", enum: supportProviders },
-  jobId: { type: "string", pattern: supportJobPattern, description: "Existing Mada job UUID only; never a secret." }
-};
-
 const str = (maxLength, minLength = 1) => ({ type: "string", minLength, maxLength });
 const num = (maximum) => ({ type: "integer", minimum: 0, maximum });
 const file = str(240),
@@ -120,11 +111,11 @@ const operations = {
   ...webOperations,
   ...dataOperations,
   ...aiOperations,
-  support: ["Open the Secure Action Center for a blocked task. Optionally supply a supported reason, provider and existing job UUID. Never supply a password, OTP, key or recovery code.", {}, "account"],
+  support: ["Explain how to diagnose a disconnected agent, failed job or quota issue.", {}, "account"],
 };
 export const extraTools = Object.entries(operations).map(([key, [description, fields, kind]]) => {
   const account = kind === "account";
-  const properties = key === "support" ? supportProperties : account ? {} : { projectId: str(80), agentId: id, ...fields };
+  const properties = account ? {} : { projectId: str(80), agentId: id, ...fields };
   const output = {
     jobId: id,
     status: { type: "string", enum: ["queued"] },
@@ -139,7 +130,7 @@ export const extraTools = Object.entries(operations).map(([key, [description, fi
     inputSchema: {
       type: "object",
       properties,
-      required: key === "support" ? [] : Object.keys(properties),
+      required: Object.keys(properties),
       additionalProperties: false,
     },
     outputSchema: account
@@ -193,13 +184,6 @@ export function validateExtra(name, args, local = false) {
     (local && tool.annotations.readOnlyHint)
   )
     return false;
-  if (name === "mada_support") {
-    return Object.entries(args).every(([key,value]) => {
-      if (!Object.hasOwn(supportProperties,key) || typeof value !== "string") return false;
-      if (key === "jobId") return new RegExp(supportJobPattern).test(value) && value.length === 36;
-      return supportProperties[key].enum.includes(value);
-    });
-  }
   const fields = Object.entries(tool.inputSchema.properties).filter(
     ([k]) => !local || !["projectId", "agentId"].includes(k),
   );

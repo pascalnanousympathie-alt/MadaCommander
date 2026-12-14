@@ -1,4 +1,5 @@
 import { extraByName, extraTools, validateExtra } from "./catalog.mjs";
+import { validSupportContext } from "./secure-action-center.mjs";
 import { usage } from "./plans.mjs";
 import { redactSensitiveStructured } from "./security.mjs";
 import crypto from "node:crypto";
@@ -239,7 +240,7 @@ export const PUBLIC_TOOLS = Object.freeze([
     description: "Read the status and bounded sanitized output for a diagnostic job owned by this signed-in account. A job ID belonging to another account is indistinguishable from an unknown job. It does not return job timestamps, raw logs, absolute paths, or credentials.",
     inputSchema: {
       type: "object",
-      properties: { jobId: { type: "string", pattern: "^[0-9a-f-]{36}$", description: "Job ID returned by a queued Mada operation." }, metadataOnly: { type: "boolean", description: "Return status without job result or error text." } },
+      properties: { jobId: { type: "string", pattern: "^[0-9a-f-]{36}$", description: "Job ID returned by mada_run_diagnostics." } },
       required: ["jobId"],
       additionalProperties: false
     },
@@ -611,7 +612,7 @@ export async function executePublicTool(name, args, principal) {
 
   if (extraByName.has(name)) {
     const fail = text => ({isError:true,content:[{type:"text",text}]});
-    if(!validateExtra(name,args)) return fail("Invalid arguments for "+name);
+    if(!(name === "mada_support" ? validSupportContext(args) : validateExtra(name,args))) return fail("Invalid arguments for "+name);
     const op=name.slice(5);
     if(op==="support"){
       const support="Open Mada Secure Action Center if supported. Use only official provider authentication or recovery screens; never put passwords, OTPs, API keys or pairing codes in chat. The optional provider and reason guide the user, not grant permission. For an existing job, use mada_job_status with metadataOnly:true to verify status without reading output; never automatically replay an uncertain job. Check mada_agent_status and mada_list_projects for connectivity, mada_usage for quota, or mada_history for recent calls.";
@@ -681,7 +682,7 @@ export async function executePublicTool(name, args, principal) {
       return asResult(data, "Diagnostic queued for " + project.rows[0].label + ". Use mada_job_status with jobId " + jobId + " to check progress.");
     }
     case "mada_job_status": {
-      if (args?.metadataOnly !== undefined && typeof args.metadataOnly !== "boolean") {
+      if (args?.metadataOnly !== undefined && (typeof args.metadataOnly !== "boolean" || Object.keys(args).some(key=>!["jobId","metadataOnly"].includes(key)) || typeof args.jobId !== "string")) {
         return { content: [{ type: "text", text: "Invalid status mode." }], isError: true };
       }
       const jobId = String(args?.jobId || "");

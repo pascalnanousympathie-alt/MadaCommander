@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import vm from "node:vm";
 import { ACTION_CENTER_URI, ACTION_CENTER_MIME, actionCenterTools, actionCenterDescriptor, actionCenterResource } from "../lib/secure-action-center.mjs";
 import { validateExtra } from "../lib/catalog.mjs";
+import { validSupportContext } from "../lib/secure-action-center.mjs";
 test("action center adds UI only to existing authenticated support tool",()=>{
- const input=[{name:"mada_support",securitySchemes:[{type:"oauth2",scopes:["mada:workspace"]}],annotations:{readOnlyHint:true}},{name:"mada_agent_status"}];
+ const input=[{name:"mada_support",inputSchema:{type:"object",properties:{},required:[]},securitySchemes:[{type:"oauth2",scopes:["mada:workspace"]}],annotations:{readOnlyHint:true}},{name:"mada_agent_status"},{name:"mada_job_status",inputSchema:{type:"object",properties:{jobId:{type:"string"}},required:["jobId"]}}];
  const result=actionCenterTools(input);
  assert.equal(result.length,input.length);
  assert.equal(result[1],input[1]);
@@ -12,6 +13,11 @@ test("action center adds UI only to existing authenticated support tool",()=>{
  assert.deepEqual(result[0].securitySchemes,input[0].securitySchemes);
  assert.deepEqual(result[0].annotations,input[0].annotations);
  assert.equal(input[0]._meta,undefined);
+ assert.deepEqual(input[0].inputSchema.properties,{});
+ assert.deepEqual(result[0].inputSchema.required,[]);
+ assert.deepEqual(Object.keys(result[0].inputSchema.properties),["reason","provider","jobId"]);
+ assert.equal(result[2].inputSchema.properties.metadataOnly.type,"boolean");
+ assert.equal(input[2].inputSchema.properties.metadataOnly,undefined);
  assert.equal(actionCenterDescriptor().mimeType,ACTION_CENTER_MIME);
 });
 test("action center resource contains only fixed official links and no secret capture",()=>{
@@ -31,7 +37,12 @@ test("action center resource contains only fixed official links and no secret ca
  assert.equal(config.routes.google.routes.reset,"https://accounts.google.com/signin/recovery");
  assert.ok(Object.values(config.routes).every(p=>Object.values(p.routes).every(u=>new URL(u).protocol==="https:")));
  assert.ok(validateExtra("mada_support",{}));
- assert.ok(validateExtra("mada_support",{reason:"mfa",provider:"google"}));
+ assert.ok(!validateExtra("mada_support",{reason:"mfa",provider:"google"}));
+ assert.ok(validSupportContext({}));
+ assert.ok(validSupportContext({reason:"mfa",provider:"google"}));
+ assert.ok(!validSupportContext({password:"not-a-secret-fixture"}));
+ assert.ok(!validSupportContext({provider:"https://example.invalid"}));
+ assert.ok(!validSupportContext({jobId:"invalid"}));
  assert.ok(!validateExtra("mada_support",{password:"not-a-secret-fixture"}));
  assert.ok(!validateExtra("mada_support",{provider:"https://example.invalid"}));
  assert.doesNotThrow(()=>new vm.Script(script));

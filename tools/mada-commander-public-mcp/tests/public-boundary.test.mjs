@@ -246,6 +246,11 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
   const uiUri = supportUi._meta.ui.resourceUri;
   assert.equal(uiUri, "ui://mada-commander/secure-action-center-v1.html");
   assert.deepEqual(supportUi.securitySchemes, supportUi._meta.securitySchemes);
+  assert.deepEqual(supportUi.inputSchema.required, []);
+  assert.deepEqual(Object.keys(supportUi.inputSchema.properties), ["reason","provider","jobId"]);
+  assert.deepEqual(PUBLIC_TOOLS.find(t=>t.name==="mada_support").inputSchema.properties, {});
+  assert.equal(listed.body.result.tools.find(t=>t.name==="mada_job_status").inputSchema.properties.metadataOnly.type, "boolean");
+  assert.equal(PUBLIC_TOOLS.find(t=>t.name==="mada_job_status").inputSchema.properties.metadataOnly, undefined);
   assert.equal(init.body.result.capabilities.resources.listChanged, false);
   const uiList = await rpc({ jsonrpc: "2.0", id: 81, method: "resources/list" });
   assert.equal(uiList.body.result.resources.length, 1);

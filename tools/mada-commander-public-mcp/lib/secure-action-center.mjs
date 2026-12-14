@@ -1,4 +1,4 @@
-// Static MCP Apps resource. This module never receives credentials or job inputs.
+// Static MCP Apps resource with strictly validated non-secret support context.
 import { escapeHtml } from "./security.mjs";
 
 export const ACTION_CENTER_URI = "ui://mada-commander/secure-action-center-v1.html";
@@ -63,16 +63,42 @@ const PROVIDERS = Object.freeze({
 const REASONS = Object.freeze(["agent","google","login","mfa","key","reset","permission","retry"]);
 const JOB_UUID = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$";
 
+// These server-only additions must not change the installed worker's versioned
+// offline catalogue. Old clients may continue to use the original input schemas.
+const SUPPORT_CONTEXT = Object.freeze({
+  reason: { type: "string", enum: REASONS },
+  provider: { type: "string", enum: Object.keys(PROVIDERS) },
+  jobId: { type: "string", pattern: JOB_UUID, description: "Existing Mada job UUID only; never a secret." }
+});
+export function validSupportContext(args) {
+  return Boolean(args && typeof args === "object" && !Array.isArray(args) &&
+    Object.entries(args).every(([key,value]) => {
+      if (!Object.hasOwn(SUPPORT_CONTEXT,key) || typeof value !== "string") return false;
+      return key === "jobId" ? value.length === 36 && new RegExp(JOB_UUID).test(value) : SUPPORT_CONTEXT[key].enum.includes(value);
+    }));
+}
 export function actionCenterTools(tools) {
-  return tools.map(tool => tool.name === "mada_support" ? {
-    ...tool,
-    _meta: {
-      ...tool._meta,
-      securitySchemes: tool.securitySchemes,
-      ui: { resourceUri: ACTION_CENTER_URI },
-      "openai/outputTemplate": ACTION_CENTER_URI
-    }
-  } : tool);
+  return tools.map(tool => {
+    if (tool.name === "mada_job_status") return {
+      ...tool,
+      inputSchema: { ...tool.inputSchema, properties: {
+        ...tool.inputSchema.properties,
+        metadataOnly: { type: "boolean", description: "Return owned job status without result or error text." }
+      }}
+    };
+    if (tool.name !== "mada_support") return tool;
+    return {
+      ...tool,
+      description: "Open the Secure Action Center for a blocked task. Optionally supply a supported reason, provider and existing job UUID. Never supply a password, OTP, key or recovery code.",
+      inputSchema: { ...tool.inputSchema, properties: SUPPORT_CONTEXT, required: [], additionalProperties: false },
+      _meta: {
+        ...tool._meta,
+        securitySchemes: tool.securitySchemes,
+        ui: { resourceUri: ACTION_CENTER_URI },
+        "openai/outputTemplate": ACTION_CENTER_URI
+      }
+    };
+  });
 }
 
 export function actionCenterDescriptor() {
@@ -207,7 +233,7 @@ const guides=Object.freeze({
  retry:"Vérifiez d'abord le statut. Demandez ensuite une reprise si nécessaire : aucun travail précédent ne sera rejoué automatiquement."
 });
 const status=message=>{byId("status").textContent=message};
-for(const field of [reason,provider])field.addEventListener("change",()=>{revision++;ack.checked=false;verifiedJob="";updateGuide();});
+for(const field of [reason,provider])field.addEventListener("change",()=>{revision++;ack.checked=false;verifiedJob="";if(linkedJob)byId("job-info").textContent="Travail lié : "+linkedJob+" (à revérifier)";updateGuide();});
 ack.addEventListener("change",updateButtons);
 byId("clear").addEventListener("click",resetChoice);
 const pending=new Map();
