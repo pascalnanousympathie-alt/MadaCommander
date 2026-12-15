@@ -208,3 +208,31 @@ secure handoff/host validation and remaining release gates are verified.
   separate key custody remain release gates. The canonical callback and security
   policy have not been relaxed. No new persistent permission, billing, or
   production changes.
+
+
+### Opera timeout diagnosis and recovery — 2026-12-15
+
+- Local browser CDP responded in 1023, 82, and 37 ms. Existing local and remote
+  noVNC routes both returned HTTP 200, WebSocket 101 and RFB greeting after
+  repair. Xvnc service PID 25067 remained unchanged.
+- Original connector wake helper returned timeout after 12.2 seconds.
+  A separately tested version with seven bounded timeout constants adjusted
+  returned exit 0: connector refresh succeeded, Operator 5.2.0 responded,
+  service worker active. Installed the exact tested helper atomically with
+  original checksum-verified backup and readback. No browser restart, no
+  auth or permission changes, and no unrelated tabs closed.
+- Actual Opera MCP list_tabs succeeded in 5.566 seconds and the private Drive
+  accessibility tree was read in 26.272 seconds. A canonical landing-page
+  accessibility request returned "No root node found" in 27.102 seconds.
+  Therefore recovery works but complete timeout elimination is NOT proven.
+- Available memory after repair was 265084 KiB, swap free 0 of 2293756 KiB.
+  Resource pressure is a plausible contributor, not a proven exclusive
+  root cause. Do not restart noVNC or terminate unrelated processes.
+- Candidate monitor sample 12 at 11:42:26 UTC: 12 successes, no failures or
+  restarts recorded, final seven-hour summary still absent.
+- Drive UI continues to confirm the exact encrypted archive import completed;
+  API search has not returned the file and the provider-ID read timed out.
+  Off-device integrity and separate recovery-key custody are still unverified.
+
+The exact candidate remains staged. No production promotion, merge, or
+plugin visibility change was performed in this recovery.
