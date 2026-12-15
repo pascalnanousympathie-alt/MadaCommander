@@ -334,3 +334,54 @@ qualification closes the exact-source synthetic UI evidence gap.
   evidence. No promotion/merge or auth, billing, permission changes.
 
 Recovery follow-up: exact recover command exited 1 after 29.05 seconds; no acknowledgement. Server job still running, pilot offline, stable agent online. Detailed recovery stderr was not retained; do not infer root cause or repeat blindly. Next attempt requires a fresh diagnostic. Release remains NO-GO.
+
+
+### Recovery and PID identity reliability patch — 2026-12-15
+
+- Canonical and staged agent completion source both scope recovery/probes to
+  the authenticated agent and owner. The API is idempotent for an already
+  settled exact recovery. Source review found that the manual CLI recover
+  path originally performed only one completion request. This is a demonstrated
+  reliability weakness, not a confirmed root cause of the real exit-1 incident.
+- Isolated branch `fix/v4-bounded-recovery-9235706`, patch
+  `df5391c07bd989e30f4a2af62d094a32bda78aa0`, adds an explicit, bounded
+  probe-before-recovery retry (at most three attempts) and sanitized phase/status
+  diagnostics. Permanent authentication, ownership and state errors are not
+  retried; long Retry-After is respected. No poll, local execution or replay
+  is performed by the recovery helper. Existing completion state is preserved.
+  Targeted recovery/runtime regression: 14/14 PASS, audit PASS:
+  https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/49565166753
+- Follow-up patch `a0eea8b038cfd7dc232b76d97a7c1af9ff5d90b5` records
+  independently readable Linux/Android process start ticks and/or boot identity
+  with new lock leases. Only a verified mismatch can disambiguate PID reuse;
+  unavailable identity, legacy lock and EPERM remain fail-closed. No process is
+  signaled to reclaim an old lock. Targeted regression 18/18 PASS, zero skips,
+  audit PASS:
+  https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/49565558432
+- Workflow-only follow-up `55820fe00e7ee7a466151f3121fad73a29ca97a0`
+  starts full build/installer/Linux and native Windows/macOS lifecycle
+  regression, run 49565888689. Results were not complete at this checkpoint;
+  do not treat the new source as release-qualified until its required tests pass.
+  The original staged candidate 9235706 is unchanged, and the new runtime
+  patch has not been installed on any paired agent.
+- New read-only device diagnostic call
+  94a044ce-e991-4985-83f4-295ada774d09 ended in "Timeout - no response
+  from device". Device listing reports online but last-seen is stale;
+  both paired agents report offline. Exact job
+  5a13961b-71d2-44f5-8df4-c4f2493f5471 remains running. Canonical Vercel
+  runtime warning/error group queries for 14:17-14:26 UTC returned no groups;
+  this does not establish why the recovery exited 1. No additional recovery
+  mutation, forced restart or replay was attempted.
+- Exact canonical alias verified unchanged:
+  dpl_4PBuHTmgmCZ53mrqNmmV13snKW6r. No merge or promotion; no secrets,
+  billing, permissions or plugin visibility changes.
+- Earlier informal 16/16 graphic fixture claim is not supported by a retained
+  successful execution and must not be used as release evidence. The later
+  real Chromium 56/56 synthetic-host run 49545731900 is the independently
+  verified graphical evidence; actual ChatGPT host acceptance remains separate.
+
+Decision: NO-GO pending connected pilot qualification of the new patches,
+complete regression, strict endurance, separate recovery-key custody and
+fresh isolated restore, real OAuth/two-account/host acceptance, and gated
+release. Preserve the verified external ciphertext checksum and prior exact
+candidate results; do not redo unrelated passing checks.
