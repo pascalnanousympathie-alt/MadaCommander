@@ -303,3 +303,32 @@ No production, billing, sharing, permission or secret changes were made.
 Release still NO-GO pending the distinct real-device, real OAuth/account,
 host, recovery key custody and endurance gates. The new reproducible browser
 qualification closes the exact-source synthetic UI evidence gap.
+
+
+### Device reconnect and unresolved acknowledgement — 2026-12-15
+
+- User restored Desktop Commander. Read-only preflight exited 0. Local main
+  remains clean at 68267d46d7d15c5467a35bcd0a4fd9c24781364f.
+  Canonical stable worker PID 12316 was connected. Existing pilot worker and
+  supervisor PIDs returned ESRCH; journal absent. Normal v0.1.8 reconnect
+  restored worker PID 28712 with terminal opt-in off and no replay.
+- Strict target endurance was interrupted at 21/21 successful samples
+  (last at 12:28:14 UTC), zero recorded failures/restarts, launcher absent;
+  no final seven-hour summary. The cause of process termination is not proven.
+- A single nonmutating pilot 'true' job was queued, then remained running:
+  5a13961b-71d2-44f5-8df4-c4f2493f5471. New local evidence: runtime
+  blocked at 14:21:03 UTC, absent worker lock and journal, repeated connection
+  interrupted events and exact unresolved server job ID. This is not a
+  confirmed command execution failure. Existing documented recover operation
+  for that exact job was submitted after checking local effects and lock
+  ownership; final acknowledgement not yet verified. Never replay the job.
+- Opera still times out at the connector's 30-second deadline. Dedicated
+  launcher includes --restore-last-session; session files present, 16 page
+  targets observed. Download history database was locked; read-only temporary
+  downloads tab's Runtime.evaluate and target closure timed out. Active
+  transfer status and temporary tab closure therefore remain unverified.
+  No forced browser or noVNC restart was performed. Stable noVNC service
+  observed running; no new end-to-end tunnel result claimed.
+- Prior exact-source Chromium 56/56, staged smoke 12/12, real canonical
+  terminal test and verified private Drive ciphertext remain valid historical
+  evidence. No promotion/merge or auth, billing, permission changes.
