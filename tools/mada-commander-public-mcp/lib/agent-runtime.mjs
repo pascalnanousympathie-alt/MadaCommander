@@ -37,16 +37,53 @@ function alive(pid){
  if(!Number.isSafeInteger(pid)||pid<=0)return true;
  try{process.kill(pid,0);return true;}catch(e){return e.code!=="ESRCH";}
 }
-const validLock=x=>x&&uuid.test(x.nonce)&&Number.isSafeInteger(x.pid)&&x.pid>0;
+const validTicks=x=>typeof x==="string"&&/^\d{1,32}$/.test(x);
+const validBoot=x=>typeof x==="string"&&uuid.test(x);
+function validProcessIdentity(x){
+ return x&&typeof x==="object"&&!Array.isArray(x)&&
+  Object.keys(x).every(k=>["startTicks","bootId"].includes(k))&&
+  (Object.hasOwn(x,"startTicks")||Object.hasOwn(x,"bootId"))&&
+  (!Object.hasOwn(x,"startTicks")||validTicks(x.startTicks))&&
+  (!Object.hasOwn(x,"bootId")||validBoot(x.bootId));
+}
+// A PID may be recycled. On Linux/Android compare only independently readable
+// process start and boot identifiers. Missing /proc evidence (including EPERM)
+// is deliberately not proof of death. Legacy and other OS locks stay fail-closed.
+async function processIdentity(pid){
+ if(!["linux","android"].includes(process.platform))return null;
+ const identity={};
+ try{
+  const raw=await fs.readFile("/proc/"+pid+"/stat","utf8");
+  const close=raw.lastIndexOf(")");
+  if(close>=0){
+   const ticks=raw.slice(close+1).trim().split(/\s+/)[19];
+   if(validTicks(ticks))identity.startTicks=ticks;
+  }
+ }catch{}
+ try{
+  const boot=(await fs.readFile("/proc/sys/kernel/random/boot_id","utf8")).trim();
+  if(validBoot(boot))identity.bootId=boot;
+ }catch{}
+ return validProcessIdentity(identity)?identity:null;
+}
+const validLock=x=>x&&uuid.test(x.nonce)&&Number.isSafeInteger(x.pid)&&x.pid>0&&
+ (!Object.hasOwn(x,"processIdentity")||validProcessIdentity(x.processIdentity));
 export async function readLock(dir,name="worker"){
  const lock=await readPrivate(path.join(dir,name+".lock"));
  if(lock&&!validLock(lock))throw new RuntimeBlocked("Invalid local lock. Inspect before starting another worker.");
- return lock?{...lock,alive:alive(lock.pid)}:null;
+ if(!lock)return null;
+ let active=alive(lock.pid);
+ if(active&&lock.processIdentity){
+  const current=await processIdentity(lock.pid);
+  if(current&&["startTicks","bootId"].some(k=>Object.hasOwn(current,k)&&Object.hasOwn(lock.processIdentity,k)&&current[k]!==lock.processIdentity[k]))active=false;
+ }
+ return {...lock,alive:active};
 }
 export async function acquireLock(dir,name="worker"){
  await privateDirectory(dir);
  const file=path.join(dir,name+".lock"),guard=path.join(dir,name+".recovery");
  const owner={pid:process.pid,nonce:randomUUID()};
+ const identity=await processIdentity(process.pid);if(identity)owner.processIdentity=identity;
  async function create(){
   const h=await fs.open(file,"wx",0o600);
   try{await h.writeFile(JSON.stringify(owner));await h.sync();}finally{await h.close();}
