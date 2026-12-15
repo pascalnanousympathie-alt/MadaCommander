@@ -385,3 +385,5 @@ complete regression, strict endurance, separate recovery-key custody and
 fresh isolated restore, real OAuth/two-account/host acceptance, and gated
 release. Preserve the verified external ciphertext checksum and prior exact
 candidate results; do not redo unrelated passing checks.
+
+Linux qualification follow-up: run 49565888689 job 152617858552 succeeded. Full build 182/182 tests, no skipped or failed tests; installer v0.1.8/190 tools, actual offline v0.1.3 -> v0.1.8 -> v0.1.3 rollback, configuration preserved; production dependency audit 0 vulnerabilities. Native matrix status at last checkpoint: regression=success; Native runtime regression (macos-15)=queued; Native runtime regression (windows-latest)=in_progress; Native runtime regression (macos-15-intel)=in_progress. This does not replace live pilot acceptance. Existing encrypted external archive readback still reports 61,593 bytes, matching SHA-256, owner only. No reupload or restore attempted. Device diagnostic timed out, so no live installation, restart, production activation or new endurance PASS.
