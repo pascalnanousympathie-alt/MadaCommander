@@ -387,3 +387,48 @@ release. Preserve the verified external ciphertext checksum and prior exact
 candidate results; do not redo unrelated passing checks.
 
 Linux qualification follow-up: run 49565888689 job 152617858552 succeeded. Full build 182/182 tests, no skipped or failed tests; installer v0.1.8/190 tools, actual offline v0.1.3 -> v0.1.8 -> v0.1.3 rollback, configuration preserved; production dependency audit 0 vulnerabilities. Native matrix status at last checkpoint: regression=success; Native runtime regression (macos-15)=queued; Native runtime regression (windows-latest)=in_progress; Native runtime regression (macos-15-intel)=in_progress. This does not replace live pilot acceptance. Existing encrypted external archive readback still reports 61,593 bytes, matching SHA-256, owner only. No reupload or restore attempted. Device diagnostic timed out, so no live installation, restart, production activation or new endurance PASS.
+
+
+### Live pilot patch and exact-job reconciliation verified — 2026-12-15
+
+- Desktop Commander returned MADA_DEVICE_OK and UTC time 15:03:38.
+  Preflight verified clean local main 68267d46d7d15c5467a35bcd0a4fd9c24781364f,
+  exact original pilot blobs, intended paired ID, absent worker/supervisor locks
+  and absent job journal. Native CI run 49565888689 now has four successful
+  jobs (Linux, Windows, macOS Intel and ARM64).
+- Installed only the three reviewed agent files from commit
+  55820fe00e7ee7a466151f3121fad73a29ca97a0 on the existing v0.1.8 pilot.
+  Original files preserved, syntax and exact Git blob hashes checked before
+  atomic replacements and after reopening. Evidence directory
+  ~/mada-pilot-patch-55820fe-enxxp8ld. Stable agent untouched.
+- Explicit reconciliation of job 5a13961b-71d2-44f5-8df4-c4f2493f5471
+  using patched CLI returned exit 0, acknowledgement in 10.29 seconds,
+  zero stderr bytes. Server now reports failed/uncertain, not running.
+  No replay; no claim that original command executed successfully.
+  Pilot reconnected worker PID 17959 with process identity recorded and
+  terminal opt-in false. Evidence ~/mada-pilot-recover-patched-yem737zg.
+- Distinct nonmutating printf job a49587a2-0622-43a6-a7d8-f5d48d05f098
+  succeeded with stdout MADA_PATCHED_PILOT_OK, exit 0, 75 ms execution.
+  Both agents online at latest check. Real patched pilot recovery and
+  subsequent command acceptance verified. Previous recovery failure's
+  exclusive transport root cause is still not established.
+- New strict 7-hour monitor ~/mada-patched-endurance-r8jtp2b7, launcher
+  PID 19485, checks exact patched pilot files, same worker identity,
+  opt-in disabled, canonical and prior-stage public health/initialize.
+  Preflight PASS and endurance_running state verified. Final summary absent.
+  This scope is not candidate-bound OAuth or endurance against a new
+  server deployment built from the patched SHA.
+- Opera list_tabs returned 16 tabs, approximately 28.6 s. Exact canonical
+  page accessibility call still returned No root node found. Session files
+  and restore flag verified. History database locked; temporary downloads
+  page read could not establish active transfer status, temporary tab closed.
+  No browser restart forced. Current local and remote noVNC both HTTP 200,
+  WS 101, RFB true; Xvnc PID 8788 unchanged during checks.
+- Backup ciphertext copy/checksum previously verified; fresh archive restore
+  and separate recovery-key custody remain pending. Real OAuth/two-account,
+  actual ChatGPT host, exact corrected staged deployment, complete endurance
+  and conditional merge/promotion remain separate gates.
+
+Decision: NO-GO production. Live pilot recovery blocker resolved at this
+checkpoint, but no merge, promotion, credential transfer, auth weakening,
+billing or permission changes.
