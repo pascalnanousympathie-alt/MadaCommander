@@ -236,3 +236,38 @@ secure handoff/host validation and remaining release gates are verified.
 
 The exact candidate remains staged. No production promotion, merge, or
 plugin visibility change was performed in this recovery.
+
+
+### Off-device backup checksum verified — 2026-12-15
+
+- Direct private Drive folder readback now returned exactly the previously
+  uploaded archive, 61,593 bytes, created at 11:24:42 UTC. Separate provider
+  file metadata confirms the intended parent folder, shared=false and an
+  owner-only user permission. Provider SHA-256 exactly matches the locally
+  verified archive: c1df1d3621a12c7165b15f76de36bf5b970f7d9711aa8a4e684586272ccafed3.
+  Off-device ciphertext copy and integrity are therefore verified. No duplicate
+  upload was performed. Keep recovery key custody and any required fresh
+  isolated restoration as distinct acceptance gates. Historical production
+  export and isolated restore of the approved 14 tables were verified on
+  2026-12-13; do not represent that as a new restore of today's archive.
+- Exact staged candidate remains READY (dpl_DtfQ8LEZm47TFwNPwzZ2ivqHbyjP,
+  SHA 9235706b9424c92575d8654581ca1f4014282aa7); canonical alias still points
+  to dpl_4PBuHTmgmCZ53mrqNmmV13snKW6r. Main remains 68267d46d7d15c5467a35bcd0a4fd9c24781364f.
+- Earlier Opera restart preflight (12:33 UTC) ended with "Timeout - no response
+  from device"; Opera's prior request also exceeded the connector's 30-second
+  deadline. Both paired agents report offline. Remote device directory still
+  labels Vanessa online, but its last-seen value is stale and a new lightweight
+  read-only preflight has not yet returned. This is a device communication
+  blocker, not evidence that the previous stale-lock failure has recurred.
+  No browser restart, noVNC restart, agent state mutation or job replay was
+  performed. Endurance final summary cannot currently be retrieved; last
+  verified sample remains historical, not a completed seven-hour PASS.
+- Remaining: restore actual device connectivity; controlled Opera-only restart
+  after preflight and reverify agent/runtime/tunnel; strict candidate endurance
+  final evidence; separate key custody/fresh isolated restore as required;
+  real OAuth two-account acceptance and secure handoff; actual ChatGPT host
+  rendering; review and gated merge/promotion plus post-promotion smoke.
+  Do not weaken OAuth or terminal opt-in policy to obtain acceptance evidence.
+
+Decision: **NO-GO**. Off-device archive integrity is no longer a blocker.
+No production, billing, sharing, permission or secret changes were made.
