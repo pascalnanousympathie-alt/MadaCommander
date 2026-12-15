@@ -9,9 +9,11 @@ import {setTimeout as delay} from "node:timers/promises";
 import {handoffHtml} from "../lib/secure-handoff.mjs";
 const SHA="9235706b9424c92575d8654581ca1f4014282aa7";
 const root=execFileSync("git",["rev-parse","--show-toplevel"],{encoding:"utf8"}).trim();
-for(const p of ["secure-handoff","command-portal","terminal-portal"]){
+// Exact blob IDs read from the GitHub tree of SHA, independent of shallow QA history.
+const expected={"secure-handoff":"c9a707e349f9039af6d9fab4dba603e41ef46b95","command-portal":"d3135cdbd3d4b54838beeaf6fda426fe78093f20","terminal-portal":"850115787ffb84518bb19ccc198f82d62f55bf25"};
+for(const [p,blob] of Object.entries(expected)){
  const f="tools/mada-commander-public-mcp/lib/"+p+".mjs";
- assert.equal(execFileSync("git",["hash-object",f],{cwd:root,encoding:"utf8"}).trim(),execFileSync("git",["rev-parse",SHA+":"+f],{cwd:root,encoding:"utf8"}).trim());
+ assert.equal(execFileSync("git",["hash-object",f],{cwd:root,encoding:"utf8"}).trim(),blob,"exact source "+p);
 }
 const browser=process.env.MADA_CHROMIUM_EXECUTABLE;
 assert.ok(browser,"Chrome executable required");
