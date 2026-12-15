@@ -271,3 +271,35 @@ plugin visibility change was performed in this recovery.
 
 Decision: **NO-GO**. Off-device archive integrity is no longer a blocker.
 No production, billing, sharing, permission or secret changes were made.
+
+
+### Exact resource real-browser qualification — 2026-12-15
+
+- A separate QA-only branch `qa/v4-browser-acceptance-9235706` contains a
+  reproducible headless Chromium acceptance harness and workflow. Final
+  QA commit `5220764af039d7e85b2f54881efe4e3ece9687c5` passed
+  [CI 49545731900](https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/49545731900).
+  The test verifies the Git blob IDs of all three portal source modules
+  against the exact candidate 9235706, independent of shallow checkout.
+- Google Chrome 158.0.8127.88: mobile 390x844/light 28/28, desktop
+  1280x900/dark 28/28. The artifact exact-v4-synthetic-browser-qa
+  (ID 16882596745) includes screenshots and results JSON. Coverage includes
+  official provider login/key destination, OTP no-new-challenge, local-only
+  handoff, explicit manual-auth assertion not treated as proof, terminal
+  approvals, invalid extended result rejection without replay, nonsecret
+  command/reply, synthetic OTP/password/API key rejection, sensitive output
+  masking, stdin close, exit code and cursor, horizontal overflow.
+- The first QA run exposed an acknowledgement timing defect in the test
+  harness; the second exposed a shallow Git history issue. Both corrections
+  were limited to the QA harness. Candidate runtime is unchanged. These
+  browser tests use a synthetic MCP host and synthetic jobs; they are not
+  real ChatGPT host rendering, Google account consent or staged authenticated
+  terminal acceptance.
+- No device recovery is claimed: Desktop Commander Vanessa and both Mada
+  agents reported offline during the execution. No restart, replay, merge,
+  promotion, credential transfer or permission change was performed.
+  Off-device archive checksum remains verified from the preceding checkpoint.
+
+Release still NO-GO pending the distinct real-device, real OAuth/account,
+host, recovery key custody and endurance gates. The new reproducible browser
+qualification closes the exact-source synthetic UI evidence gap.
