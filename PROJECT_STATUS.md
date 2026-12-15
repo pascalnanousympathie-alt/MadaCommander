@@ -182,3 +182,29 @@ because an independent device or account gate is blocked.
 Release decision remains **NO-GO** until the real candidate-bound OAuth and
 two-account isolation, external backup and key custody, strict endurance,
 secure handoff/host validation and remaining release gates are verified.
+
+
+### Follow-up private qualification — 2026-12-15
+
+- The restored pilot and stable agent both report online. The strict candidate
+  monitor reached 8 successful samples at 11:21:55 UTC, with no recorded failure
+  or restart and no final seven-hour summary yet.
+- The separate Opera Connector successfully listed tabs and read the private
+  Drive folder, but some later reads timed out. Existing local browser automation
+  was reachable without opening a debug port or modifying authentication.
+- An off-device upload bundle was prepared and reopened: 61,593 bytes,
+  containing only the GPG ciphertext and manifest. Archive SHA-256
+  c1df1d3621a12c7165b15f76de36bf5b970f7d9711aa8a4e684586272ccafed3.
+  Local ciphertext checksum verified before and after packaging.
+  A single upload to the owner-only private Drive folder was acknowledged,
+  and the provider browser UI displayed "1 importation terminee" for the exact
+  archive name. The separate Drive API search had not returned its file metadata
+  or checksum. Treat off-device integrity/readback as pending, not PASS.
+  Do not repeat the upload without reconciling the existing file.
+- Staged deployment and existing rollback deployment remain READY with
+  unchanged exact SHAs. PR #7/#9/#11 remain open; no merge or alias change.
+- Real candidate OAuth/two-account acceptance, secure handoff and actual ChatGPT
+  host rendering, complete strict endurance, external archive integrity and
+  separate key custody remain release gates. The canonical callback and security
+  policy have not been relaxed. No new persistent permission, billing, or
+  production changes.
