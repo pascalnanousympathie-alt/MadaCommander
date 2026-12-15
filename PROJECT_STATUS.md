@@ -149,3 +149,36 @@ Do not promote or merge until every runtime gate below is verified.
 Decision: **NO-GO** pending the above real acceptance and recovery gates.
 The staging build and CI evidence are valid; do not rerun passed tests merely
 because an independent device or account gate is blocked.
+
+
+### Later same-day verification (supersedes the incomplete runtime test above)
+
+- Stale pilot supervisor lock preserved in a private recovery directory after
+  checking the specific old PID, local process list, ownership, and absent
+  journal. No foreign process signaled, no job replay. Both agents returned
+  online; actual pilot direct-argv job succeeded with exit 0. PID-only lock
+  ambiguity remains a fail-closed operational limitation; no implementation
+  security checks were relaxed.
+- Full real MCP pilot terminal lifecycle succeeded: start, command, nonsecret
+  interactive response, stdin close, and final read with running=false,
+  exitCode=0, no signal, complete untruncated output. Temporary pilot-only
+  terminal opt-in was removed; restored worker was verified and both agents
+  reported connected. This used the existing canonical MCP connector, not
+  the staged v4 ChatGPT host.
+- Local and existing tunnel noVNC tests: HTTP 200, WebSocket 101 and RFB greeting.
+  Separate Opera Connector still timed out. No VNC restart or auth changes.
+- New strict 7-hour monitor starts with a successful 15-second preflight
+  and first successful sample. Scope: staged v4 health and initialize,
+  canonical health and initialize, and restored local v0.1.8 pilot worker
+  identity/connected state with terminal opt-in off. It does not prove a
+  candidate-bound authenticated session, and no final result is available.
+- A private off-device backup destination was created with owner-only
+  permissions. Browser upload was not verified; the folder was still empty
+  when checked. No database plaintext, recovery key, or credentials uploaded.
+- Existing canonical rollback deployment is READY. Its alias remains
+  unchanged. Do not treat its existence as a completed promotion/rollback
+  drill for the new candidate.
+
+Release decision remains **NO-GO** until the real candidate-bound OAuth and
+two-account isolation, external backup and key custody, strict endurance,
+secure handoff/host validation and remaining release gates are verified.
