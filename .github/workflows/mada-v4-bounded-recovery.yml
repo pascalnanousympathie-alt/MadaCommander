@@ -8,7 +8,7 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -28,3 +28,43 @@ jobs:
       - name: Audit public package boundary
         working-directory: tools/mada-commander-public-mcp/
         run: npm run audit
+      - name: Full package build and regression suite
+        working-directory: tools/mada-commander-public-mcp
+        run: npm run build
+      - name: Verify fresh per-user installation
+        working-directory: tools/mada-commander-public-mcp
+        run: npm run test:installer
+      - name: Verify actual Linux offline update and rollback
+        working-directory: tools/mada-commander-public-mcp
+        run: |
+          git fetch --no-tags --depth=1 origin refs/tags/agent-fixture-v0.1.3:refs/tags/agent-fixture-v0.1.3
+          npm run test:release
+      - name: Production dependency security audit
+        working-directory: tools/mada-commander-public-mcp
+        run: npm audit --omit=dev --audit-level=high
+  native-regression:
+    name: Native runtime regression (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/mada-commander-public-mcp
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Install locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Native runtime and startup regression
+        run: node --test tests/agent-recovery.test.mjs tests/agent-runtime.test.mjs tests/agent-startup.test.mjs tests/agent-resources.test.mjs
+      - name: Native offline update and rollback
+        run: |
+          git fetch --no-tags --depth=1 origin refs/tags/agent-fixture-v0.1.3:refs/tags/agent-fixture-v0.1.3
+          npm run test:release
