@@ -332,3 +332,5 @@ qualification closes the exact-source synthetic UI evidence gap.
 - Prior exact-source Chromium 56/56, staged smoke 12/12, real canonical
   terminal test and verified private Drive ciphertext remain valid historical
   evidence. No promotion/merge or auth, billing, permission changes.
+
+Recovery follow-up: exact recover command exited 1 after 29.05 seconds; no acknowledgement. Server job still running, pilot offline, stable agent online. Detailed recovery stderr was not retained; do not infer root cause or repeat blindly. Next attempt requires a fresh diagnostic. Release remains NO-GO.
