@@ -88,3 +88,64 @@
 - The paired agent and Desktop Commander Vanessa are offline at this checkpoint;
   installed version and pending Android reboot/endurance cannot be verified.
   No production merge/promotion, new provider activation, or device restart.
+
+
+## Private Portal v4 qualification — 2026-12-15
+
+Reviewed runtime candidate: `9235706b9424c92575d8654581ca1f4014282aa7` (PR #11, stacked on #9 and #7).
+Exact-source staged Production deployment `dpl_DtfQ8LEZm47TFwNPwzZ2ivqHbyjP` is READY.
+Canonical alias still points to `dpl_4PBuHTmgmCZ53mrqNmmV13snKW6r`.
+Do not promote or merge until every runtime gate below is verified.
+
+### Verified evidence
+
+- Exact candidate Linux verify, Windows package lifecycle, and encrypted synthetic
+  backup/restore: [CI 49390777447](https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/49390777447).
+  171 automated tests passed in the verify job; dependency audit had no findings
+  at that execution. Native macOS was separately qualified, so a cancelled older
+  macOS run is not an implementation failure.
+- Exact candidate native Intel and ARM64 lifecycle:
+  [CI 49402447697](https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/49402447697), both success.
+- Additional terminal tenant/acknowledgement isolation:
+  [CI 49403529827](https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/49403529827), 25/25
+  checks on isolated PostgreSQL with synthetic accounts. This is not a real
+  two-Google-account acceptance test.
+- Staged Production exact-commit smoke: 12/12, exit 0; health ready, schema ready,
+  Google start redirect, canonical OAuth issuer/resource, 190 scoped tools,
+  anonymous tool calls denied. Actual public MCP resource v4 includes corrected
+  extended-result operation/data validation. Domain challenge intentionally
+  unconfigured for private distribution.
+- Prior browser fixture: 16/16 across mobile and desktop with a synthetic MCP
+  bridge; this is not ChatGPT host acceptance. Prior pilot shell sent a nonsecret
+  command and response and returned the expected output; remote final exit code
+  was not verified.
+- Fresh local encrypted backup checksum and freshness verified on 2026-12-15.
+  Separate off-device ciphertext copy and recovery-key custody are not verified.
+
+### Reliability finding and remaining release gates
+
+- Last strict canonical soak stopped after 34 successful samples, no recorded
+  failed samples or restarts, but no final summary or exit code. Treat it as
+  interrupted, not PASS. Root cause of process termination is unconfirmed.
+- Pilot reconnect was blocked by a legacy PID-only supervisor lock. The worker
+  PID returned ESRCH; the old supervisor PID returned EPERM and was not visible
+  in the device's proc filesystem. Existing code deliberately fails closed on
+  EPERM. Do not kill that PID, weaken lock ownership checks, erase a journal,
+  or replay an uncertain job. The device recovery request was sent, but its
+  final result was not verified. Both agents subsequently reported offline.
+- Staging OAuth is intentionally bound to the canonical issuer and callback.
+  A Google start redirect is not a completed sign-in. Complete the real
+  authorized two-account validation without moving browser cookies or tokens
+  between origins or changing the allowlist.
+- Remaining: verify pilot recovery; resolve acknowledged session exit and
+  secure handoff in the actual host; full strict candidate/runtime endurance;
+  actual two-account acceptance; fresh verified off-device encrypted backup
+  and separate recovery-key custody; reviewed rollback target; real ChatGPT
+  private rendering/approval. Physical device reboot remains unverified.
+- Preserve the existing private plugin visibility, auth, permissions, billing,
+  paired projects, and canonical service. No promotion, merge, public listing,
+  provider activation, or payment is part of this documentation update.
+
+Decision: **NO-GO** pending the above real acceptance and recovery gates.
+The staging build and CI evidence are valid; do not rerun passed tests merely
+because an independent device or account gate is blocked.
