@@ -100,3 +100,38 @@ export async function runAgentConnection({
     if(pendingHeartbeat)await pendingHeartbeat.catch(()=>{});
   }
 }
+
+// Only the explicit, inspected recovery operation uses this bounded retry.
+// The server scopes completion to agent+owner+job and treats a settled recovery
+// as idempotent. Probe before each mutation; never poll or execute a job here.
+// A transport failure can be ambiguous (the previous recovery may have settled).
+export async function reconcileExactJob({
+  jobId,request,sleep=ms=>delay(ms),random=Math.random,warn=console.error
+}){
+  if(typeof jobId!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(jobId))throw Error("Invalid recovery job ID.");
+  const terminal=new Set(["succeeded","failed","cancelled"]);
+  for(let attempt=1;attempt<=3;attempt++){
+    let phase="probe";
+    try{
+      const probe=await request({jobId,status:"failed",recoveryProbe:true});
+      if(probe?.ok!==true)throw new AgentRequestError("Recovery probe not acknowledged.",409);
+      if(probe.alreadySettled===true&&terminal.has(probe.status))return {alreadySettled:true};
+      if(probe.status!=="running"||probe.alreadySettled!==false)throw new AgentRequestError("Recovery probe returned an unexpected job state.",409);
+      phase="complete";
+      const ack=await request({jobId,status:"failed",recovery:true});
+      if(ack?.ok!==true)throw new AgentRequestError("Recovery was not acknowledged.");
+      return {alreadySettled:ack.alreadySettled===true};
+    }catch(error){
+      // Do not include response bodies, URLs, tokens, or arbitrary remote error
+      // messages in the diagnostic. Keep the original exception for the CLI.
+      const status=error instanceof AgentRequestError&&Number.isInteger(error.status)?error.status:0;
+      warn("Recovery attempt "+attempt+"/3; phase="+phase+"; status="+status+".");
+      if(!retryable(error)||attempt===3)throw error;
+      const wait=reconnectDelay(attempt,error,random);
+      // Honor Retry-After without turning a manual recovery into a long-running
+      // command. Do not retry early when the server requires a longer wait.
+      if(wait>30000)throw error;
+      await sleep(wait);
+    }
+  }
+}

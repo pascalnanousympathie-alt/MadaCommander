@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { agentDoctor, readToolCatalogue } from "./lib/agent-doctor.mjs";
-import { AgentRequestError, retryAfter, retryable, runAgentConnection } from "./lib/agent-connection.mjs";
+import { AgentRequestError, retryAfter, retryable, runAgentConnection, reconcileExactJob } from "./lib/agent-connection.mjs";
 import {RuntimeBlocked,privateDirectory,readPrivate,writePrivate,acquireLock,readLock,requestStop,stopRequested,runtimeInfo,createRuntime,jobJournal,resources,supervise} from "./lib/agent-runtime.mjs";
 import {manageStartup} from "./lib/agent-startup.mjs";
 import {prepareGeneralWorkspace} from "./lib/general-workspace.mjs";
@@ -391,8 +391,7 @@ async function main() {
       if((await readLock(STATE_DIR,"supervisor"))?.alive)throw new RuntimeBlocked("Stop the supervisor before resolving an uncertain job.");
       const journal=jobJournal(STATE_DIR,config),existing=await journal.read();
       if(existing&&existing.jobId!==args[0])throw new RuntimeBlocked("Resolve the journaled job first.");
-      const ack=await api(config.serverBaseUrl,"/api/agent/complete",config.agentToken,{jobId:args[0],status:"failed",recovery:true});
-      if(ack.ok!==true)throw new RuntimeBlocked("Recovery was not acknowledged.");
+      await reconcileExactJob({jobId:args[0],request:payload=>api(config.serverBaseUrl,"/api/agent/complete",config.agentToken,payload)});
       if(existing)await journal.clear(args[0]);
       console.log("Recovery acknowledged. Existing completed results are unchanged. No local operation was replayed.");
     }finally{await lease.release();}

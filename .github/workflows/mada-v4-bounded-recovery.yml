@@ -1,0 +1,30 @@
+name: Bounded exact-job recovery regression
+on:
+  push:
+    branches: [fix/v4-bounded-recovery-9235706]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Install locked dependencies
+        working-directory: tools/mada-commander-public-mcp/
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Targeted recovery regression and existing runtime process tests
+        working-directory: tools/mada-commander-public-mcp/
+        run: |
+          node --check agent.mjs
+          node --check lib/agent-connection.mjs
+          node --test tests/agent-recovery.test.mjs tests/agent-runtime.test.mjs
+      - name: Audit public package boundary
+        working-directory: tools/mada-commander-public-mcp/
+        run: npm run audit
