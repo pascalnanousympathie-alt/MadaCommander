@@ -1,0 +1,34 @@
+name: Exact v4 browser acceptance (synthetic host)
+on:
+  push:
+    branches: [qa/v4-browser-acceptance-9235706]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Verify exact candidate browser resource and synthetic handoff
+        working-directory: tools/mada-commander-public-mcp
+        run: |
+          set -euo pipefail
+          chrome="$(command -v google-chrome || command -v google-chrome-stable || command -v chromium)"
+          "$chrome" --version
+          MADA_CHROMIUM_EXECUTABLE="$chrome" node scripts/qa-v4-browser-exact.mjs
+      - name: Preserve bounded synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: exact-v4-synthetic-browser-qa
+          path: tools/mada-commander-public-mcp/qa-browser-results/
+          if-no-files-found: warn
+          retention-days: 7
