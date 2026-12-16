@@ -479,3 +479,23 @@ and remaining release gates. No promotion or merge.
 - Real MCP tools/list and resources/read returned 190 entries on each host,
   secure interaction v1 on canonical and v4 on Preview. No password input.
   ChatGPT rendering, account isolation and promotion remain unverified.
+
+## 2026-12-16 — Corrected Preview database verified
+
+- User approved the isolated Neon binding. Sensitive Preview-only variable
+  verified on fix/v4-bounded-recovery-9235706. Vercel deployment
+  dpl_E5miAKQwRdyAJmC9Han7bM5LZ91k at 55820fe00e7ee7a466151f3121fad73a29ca97a0
+  is READY. Its /api/health reports databaseConfigured=true, schemaReady=true
+  and googleOAuthConfigured=false (HTTP 503). No production credential reused.
+  Canonical is still dpl_4PBuHTmgmCZ53mrqNmmV13snKW6r.
+- Previous pilot monitor stopped after 12 successful samples in attempt 1
+  (3669.14 seconds to failure). Runtime reconnecting at identity check on
+  all four failed attempts, PID 17959. Underlying transport cause unproven.
+- ~/mada-v4-ready-gez7reu6 PID 18621 now waits for pilot, canonical and
+  Preview health/initialize before counting any attempt, up to 24 hours
+  per preflight. Waiting on stage-health HTTP 503 at 08:06 UTC. No PASS.
+  Confirm exact deployment parity across the entire run before accepting.
+- OAuth callback for dedicated preview web client:
+  https://mada-commander-public-mcp-git-fix-v4-bounded-reco-b61fca-nanou3.vercel.app/oauth/google/callback
+  Google Cloud selected a different project. No changes made there.
+  Two-account/real ChatGPT testing, custody and release gates remain open.
