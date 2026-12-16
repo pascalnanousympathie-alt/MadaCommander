@@ -432,3 +432,27 @@ Linux qualification follow-up: run 49565888689 job 152617858552 succeeded. Full 
 Decision: NO-GO production. Live pilot recovery blocker resolved at this
 checkpoint, but no merge, promotion, credential transfer, auth weakening,
 billing or permission changes.
+
+## 2026-12-16 — Private release verification (UTC)
+
+The 15 December run in ~/mada-patched-endurance-r8jtp2b7 ended at
+15:13:59Z after 304 s with one pass and one failure. AssertionError was
+recorded without a failing check. Network causation remains unproven.
+
+Vercel reports preview dpl_93XHonzs4aWVK5jFm5WC7WqUcDBB at
+55820fe00e7ee7a466151f3121fad73a29ca97a0 as READY, but GET /api/health
+returned 503 with databaseConfigured, googleOAuthConfigured and schemaReady
+false. No secrets copied. Canonical health ready and alias verified at
+dpl_4PBuHTmgmCZ53mrqNmmV13snKW6r. PRs 7, 9 and 11 open, 9 and 11 drafts.
+
+Both agents reported connected. Pilot PID 17959 passed identity, patched
+file hashes and disabled terminal checks. Diagnostic run started 03:06:03Z
+in ~/mada-pilot-strict-005yji8o, monitor PID 7550. First sample passed.
+Each failed attempt closes separately with an error location, followed by
+bounded backoff up to four attempts total. Never aggregate elapsed times.
+This checks patched pilot plus canonical and previous stage 9235706, not
+the new Preview. No final PASS recorded at this checkpoint.
+
+NO-GO pending exact staged runtime qualification, real two-account OAuth
+and ChatGPT UI checks, separate key custody, authorized isolated restore
+and remaining release gates. No promotion or merge.
