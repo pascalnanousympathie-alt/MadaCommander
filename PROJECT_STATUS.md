@@ -456,3 +456,26 @@ the new Preview. No final PASS recorded at this checkpoint.
 NO-GO pending exact staged runtime qualification, real two-account OAuth
 and ChatGPT UI checks, separate key custody, authorized isolated restore
 and remaining release gates. No promotion or merge.
+
+## 2026-12-16 — Isolated recovery and Preview configuration
+
+- Local encrypted archive selected by latest mtime, 72539 bytes, SHA-256
+  0102e694bd537d3a9009f5284abbe3b4e6d31fd8c46ef026e055e7fddde2e51f.
+  Manifest and decryption verified. The initial isolated restore lacked the
+  role referenced by backup policies. In an empty PostgreSQL 18 cluster
+  with TCP disabled and private socket, create mada_production_backup as
+  NOLOGIN NOSUPERUSER NOBYPASSRLS before restoring without owner or ACL.
+  Atomic restore passed for all 14 approved tables, 8 nonempty, 14 backup
+  policies and no unvalidated constraints. Cluster stopped and removed.
+  Local result reopened at ~/mada-restore-ar2wx200/result.json. This test
+  excludes remote Drive retrieval and exact production owners/ACLs.
+  Keyring and passphrase remain on the same device. Independent custody
+  remains unverified. No backup upload or production write.
+- Dedicated empty Preview database initialized from schema.sql at 55820fe
+  (15 tables). Runtime login has no admin, CREATEDB, CREATEROLE or BYPASSRLS.
+  Corrected the branch-only base URL and requested Preview redeployment
+  dpl_GpJRJFUXBiUZxzNhQ1j7iCDNWxBN from the same commit. Database credential
+  binding and dedicated Google OAuth remain pending.
+- Real MCP tools/list and resources/read returned 190 entries on each host,
+  secure interaction v1 on canonical and v4 on Preview. No password input.
+  ChatGPT rendering, account isolation and promotion remain unverified.
