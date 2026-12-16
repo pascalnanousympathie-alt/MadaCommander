@@ -499,3 +499,81 @@ and remaining release gates. No promotion or merge.
   https://mada-commander-public-mcp-git-fix-v4-bounded-reco-b61fca-nanou3.vercel.app/oauth/google/callback
   Google Cloud selected a different project. No changes made there.
   Two-account/real ChatGPT testing, custody and release gates remain open.
+
+## 2026-12-16 — 14:43 UTC private release checkpoint
+
+- Local main 68267d4 clean. PRs 7, 9 and 11 open. Run 49565888689
+  regression, Windows, macOS Intel and ARM jobs success. No merge.
+- Production still dpl_4PBuHTmgmCZ53mrqNmmV13snKW6r, HTTP 200.
+  Preview dpl_E5miAKQwRdyAJmC9Han7bM5LZ91k at 55820fe, HTTP 503,
+  DB and schema ready, Google OAuth false. No credential copying.
+- Pilot 17959 absent, runtime stale. Verified patched file hashes, no
+  live lock owner or pending journal before launching existing supervisor.
+  Supervisor 7730, worker 7869, both agents connected. Pilot terminal
+  opt-in off and no remaining job journal after the checks.
+- 4f160718-b0bc-4a21-80c9-8b3cf30d8d6c Android SDK discovery succeeded.
+  47028267-9a69-42ad-8371-5d3acc131a29 real pilot shell file creation,
+  search, Git, Python, C compile/run, WAV, H264, child pipes. PNG initially
+  failed from multiple frames targeting one filename. Single-frame retry
+  b60bf4b2-09af-4264-9e1f-9f80e1f8b935 verified PNG 64x64, local transfer
+  continuation, Node execution and staged fixture diff. These are shell
+  checks, not native tool, APK or interactive terminal acceptance.
+- Previous 18621 absent, last preflight 08:14 UTC. No counted attempts.
+  New isolated monitor ~/mada-v4-ready-1nnnq2hj PID 9017 in preflight,
+  HTTP 503. No duration credited. Follow-up scheduled. Require immutable
+  deployment evidence across 25200s. No cause assigned to process loss.
+- Latest local backup manifest rechecked OK, matching restored archive.
+  Approved 14-table inventory excludes mada_papi_attempts present in Neon.
+  Coverage for that table and independent recovery-key custody unverified.
+- Plugin USER PRIVATE 1.0.1. Connection help returned text. Actual v4 host,
+  two-account login and remaining gates still pending. NO-GO.
+
+### ChatGPT connector inventory (190 bindings, grouped by prefix)
+
+Only android_sdk_status and run_shell succeeded as pilot jobs above.
+Listing is not execution proof for other tools.
+
+- agent (1) — `agent_status`
+- ai (10) — `ai_audio_transcribe`, `ai_image_edit`, `ai_image_generate`, `ai_job_cancel`, `ai_job_status`, `ai_music_generate`, `ai_provider_status`, `ai_text_generate`, `ai_video_generate`, `ai_voice_generate`
+- android (12) — `android_aab_info`, `android_apk_contents`, `android_apk_info`, `android_apk_verify`, `android_build_apk`, `android_gradle_inventory`, `android_manifest_info`, `android_manifest_security`, `android_project_analyze`, `android_project_create`, `android_resource_inventory`, `android_sdk_status`
+- artifact (2) — `artifact_copy`, `artifact_list`
+- audio (12) — `audio_channels`, `audio_convert`, `audio_cut`, `audio_denoise`, `audio_extract`, `audio_fade`, `audio_info`, `audio_mix`, `audio_normalize`, `audio_resample`, `audio_speed`, `audio_volume`
+- binary (9) — `binary_checksum`, `binary_download_chunk`, `binary_download_close`, `binary_download_start`, `binary_upload_append`, `binary_upload_cancel`, `binary_upload_finish`, `binary_upload_start`, `binary_upload_status`
+- browser (14) — `browser_accessibility`, `browser_click`, `browser_console`, `browser_fill`, `browser_network`, `browser_preview_close`, `browser_preview_start`, `browser_preview_status`, `browser_responsive_test`, `browser_screenshot`, `browser_scroll`, `browser_select`, `browser_snapshot`, `browser_viewport`
+- checksum (1) — `checksum`
+- click (1) — `click`
+- cloud (2) — `cloud_config_inventory`, `cloud_config_validate`
+- code (19) — `code_call_hierarchy`, `code_completions`, `code_complexity`, `code_dependency_graph`, `code_diagnostics`, `code_document_highlights`, `code_export_symbols`, `code_fix_preview`, `code_format_preview`, `code_hover`, `code_implementation`, `code_imports`, `code_index`, `code_outline`, `code_parse`, `code_rename_preview`, `code_signature_help`, `code_type_definition`, `code_unused_symbols`
+- connection (1) — `connection_help`
+- copy (1) — `copy_file`
+- db (8) — `db_export_csv`, `db_migration_apply`, `db_query`, `db_query_plan`, `db_session_close`, `db_session_start`, `db_table_info`, `db_table_list`
+- edit (1) — `edit_block`
+- file (1) — `file_info`
+- find (1) — `find_references`
+- go (1) — `go_to_definition`
+- history (1) — `history`
+- image (10) — `image_compress`, `image_convert`, `image_crop`, `image_flip`, `image_grayscale`, `image_info`, `image_ocr`, `image_resize`, `image_rotate`, `image_thumbnail`
+- job (1) — `job_status`
+- list (1) — `list_projects`
+- mcp (3) — `mcp_call`, `mcp_integrations`, `mcp_tools`
+- mkdir (1) — `mkdir`
+- move (1) — `move_file`
+- opera (4) — `opera_action`, `opera_navigate`, `opera_status`, `opera_tabs`
+- pdf (2) — `pdf_create`, `pdf_info`
+- process (3) — `process_list`, `process_status`, `process_stop`
+- project (1) — `project_analyze`
+- read (2) — `read_chunk`, `read_many`
+- run (4) — `run_command`, `run_diagnostics`, `run_shell`, `run_task`
+- search (4) — `search_list`, `search_more`, `search_start`, `search_stop`
+- semantic (1) — `semantic_references`
+- software (14) — `software_binary_info`, `software_build_inventory`, `software_c_build`, `software_c_check`, `software_cpp_build`, `software_cpp_check`, `software_jar_info`, `software_java_build`, `software_java_check`, `software_python_check`, `software_python_imports`, `software_rust_build`, `software_rust_check`, `software_wasm_build`
+- support (1) — `support`
+- system (4) — `system_cpu_info`, `system_disk_usage`, `system_memory_info`, `system_shell_inventory`
+- terminal (4) — `terminal_close`, `terminal_input`, `terminal_read`, `terminal_start`
+- toolchain (1) — `toolchain_capabilities`
+- usage (1) — `usage`
+- video (9) — `video_convert`, `video_cut`, `video_info`, `video_merge`, `video_mute`, `video_resize`, `video_rotate`, `video_speed`, `video_thumbnail`
+- web (10) — `web_accessibility_audit`, `web_asset_check`, `web_bundle_inventory`, `web_headers_audit`, `web_html_validate`, `web_link_check`, `web_manifest_info`, `web_route_inventory`, `web_seo_audit`, `web_site_package`
+- workflow (6) — `workflow_cancel`, `workflow_report`, `workflow_run`, `workflow_start`, `workflow_status`, `workflow_step`
+- workspace (3) — `workspace_list`, `workspace_read`, `workspace_write`
+- write (1) — `write_chunk`
