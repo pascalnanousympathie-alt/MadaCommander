@@ -577,3 +577,19 @@ Listing is not execution proof for other tools.
 - workflow (6) — `workflow_cancel`, `workflow_report`, `workflow_run`, `workflow_start`, `workflow_status`, `workflow_step`
 - workspace (3) — `workspace_list`, `workspace_read`, `workspace_write`
 - write (1) — `write_chunk`
+
+## 2026-12-16 — OAuth Preview deployment
+
+- Branch-scoped sensitive OAuth settings saved and verified. Preview
+  dpl_BueCPLed27bPkNiZu1CCRm1UyKfk READY from 55820fe00e7ee7a466151f3121fad73a29ca97a0.
+  Alias and immutable /api/health both HTTP 200, ready and schema ready.
+  Google start 302 to accounts.google.com with Preview client, exact
+  callback and state. Anonymous agent list and jobs both rejected (401).
+  No signed-in Preview users at last check. End-to-end callback and
+  two-account validation remain pending.
+- After device unavailability the previous monitor and pilot were absent.
+  Patched pilot restarted after hash and journal checks, PID 23730.
+  Guarded launch job 3ad59db3-249b-4d63-9259-977af0061fd7 exit 0,
+  monitor PID 29893 in ~/mada-v4-restart-_nc92fym checks immutable
+  deployment as well as branch and canonical. Launch alone is not PASS.
+- Production unchanged at dpl_4PBuHTmgmCZ53mrqNmmV13snKW6r. No merge.
