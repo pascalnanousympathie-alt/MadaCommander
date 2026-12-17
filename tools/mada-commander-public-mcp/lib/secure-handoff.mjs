@@ -171,7 +171,7 @@ function renderPanel(standalone,destinations){
   const extra=standalone?"":","+installCommandPortal.toString()+","+JSON.stringify(PORTAL_COMMANDS)+","+parsePortalCommand.toString()+","+parsePortalDirectory.toString()+","+installTerminalPortal.toString()+","+parseTerminalLine.toString();
   const script="("+browserMain.toString()+")("+standalone+","+JSON.stringify(destinations)+","+resolveDestination.toString()+extra+");";
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Mada Commander · Connexion</title>
+<title>Mada Commander · ${standalone?"Connexion":"Interaction sécurisée"}</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fa;color:#152c44;font:15px/1.5 system-ui,sans-serif}
 main{max-width:660px;margin:0 auto;background:white;padding:clamp(16px,4vw,30px);border:1px solid #d9e3ed;border-radius:18px}
