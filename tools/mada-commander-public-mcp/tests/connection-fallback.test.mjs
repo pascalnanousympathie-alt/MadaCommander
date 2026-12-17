@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {createServer} from 'node:http';
+import {executePublicTool} from '../lib/tools.mjs';
+import {handoffResource,connectionPage,resolveDestination} from '../lib/secure-handoff.mjs';
+import handler from '../api/router.mjs';
+const origin='https://preview.example.invalid';
+const principal={userId:'fixture',scope:['mada:workspace']};
+
+test('Text-only clients receive a same-environment guide with no change to the output schema',async t=>{
+  const old=process.env.MADA_PUBLIC_BASE_URL;
+  process.env.MADA_PUBLIC_BASE_URL=origin;
+  t.after(()=>{if(old===undefined)delete process.env.MADA_PUBLIC_BASE_URL;else process.env.MADA_PUBLIC_BASE_URL=old});
+  const result=await executePublicTool('mada_connection_help',{},principal);
+  assert.deepEqual(Object.keys(result.structuredContent).sort(),['pairing','projects','revoke']);
+  for(const text of [result.structuredContent.pairing,result.content[0].text]){
+    assert.ok(text.includes(origin+'/connection.html'));
+  }
+  const server=createServer(handler);
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const base='http://127.0.0.1:'+server.address().port;
+  for(const path of ['/connection.html?return=https://untrusted.invalid','/api/router?route=connection']){
+    const response=await fetch(base+path);
+    assert.equal(response.status,200);
+    assert.equal(response.headers.get('cache-control'),'no-store');
+    assert.equal(response.headers.get('x-frame-options'),'DENY');
+    assert.equal(await response.text(),connectionPage(origin));
+  }
+  assert.equal((await fetch(base+'/connection.html',{method:'POST'})).status,405);
+});
+test('The guide refuses arguments and missing permissions',async()=>{
+  for(const [args,user] of [[{},{}],[{otp:'invalid-fixture'},principal],[{url:'https://untrusted.invalid'},principal]]){
+    const response=await executePublicTool('mada_connection_help',args,user);
+    assert.equal(response.isError,true);
+    assert.doesNotMatch(JSON.stringify(response),/invalid-fixture|untrusted.invalid/);
+  }
+});
+test('Host and standalone guide stay on Preview, with no input or terminal on the standalone page',()=>{
+  const widget=handoffResource(origin).contents[0];
+  assert.equal(widget._meta.ui.domain,origin);
+  assert.ok(widget._meta['openai/widgetCSP'].redirect_domains.includes(origin));
+  for(const html of [widget.text,connectionPage(origin)]){
+    assert.ok(html.includes(origin+'/#connect'));
+    assert.ok(!html.includes('mada-commander-public-mcp.vercel.app'));
+  }
+  assert.doesNotMatch(connectionPage(origin),/<(?:input|textarea|form|iframe)\b|portal-manual|shell-line/i);
+  for(const method of ['otp','local','alternative'])assert.equal(resolveDestination('google',method),null);
+  assert.throws(()=>connectionPage('javascript:alert(1)'));
+});
+
+import vm from 'node:vm';
+test('Guide session logic, OTP, cancel during check and reset (simulated DOM)',async()=>{
+  const nodes={},links=[],calls=[];
+  const html=connectionPage(origin);
+  for(const [,id] of html.matchAll(/ id="([a-z]+)"/g)){
+    nodes[id]={value:id==='method'?'login':'',disabled:false,hidden:false,textContent:'',
+      addEventListener(name,handler){this[name]=handler}};
+  }
+  const document={getElementById:id=>nodes[id],createElement:()=>({click(){links.push(this.href)}})};
+  const window={location:new URL(origin),addEventListener(){}};window.parent=window;
+  let response;
+  const fetch=async(path,options)=>{calls.push([path,options.mode,options.redirect]);return response};
+  vm.runInNewContext(html.split('<script>')[1].split('</script>')[0],{window,document,fetch,AbortSignal,URL});
+  const {method,service,verify,session,open,cancel,reset,done,target}=nodes;
+  assert.equal(service.value,'mada');
+  assert.ok(!verify.hidden);
+  await open.click();
+  assert.deepEqual(links,[origin+'/#connect']);
+  for(const [ok,authenticated,re] of [[true,true,/Session Mada active/],[true,false,/Aucune session/],[false,true,/indisponible/],[true,'true',/indisponible/]]){
+    response={ok,json:async()=>({authenticated,email:'private@example.invalid'})};
+    await verify.click();
+    assert.match(session.textContent,re);
+    assert.doesNotMatch(session.textContent,/private/);
+  }
+  assert.deepEqual(calls,Array(4).fill(['/api/auth/session','same-origin','error']));
+  response={ok:true,json:async()=>({authenticated:true})};
+  const pending=verify.click();
+  cancel.click();reset.click();await pending;
+  assert.equal(session.textContent,'');
+  assert.equal(service.value,'current');
+  method.value='otp';method.change();
+  assert.ok(open.disabled && verify.hidden);
+  await open.click();await verify.click();
+  assert.equal(links.length,1);
+  assert.equal(calls.length,5);
+  service.value='openai';method.value='key';method.change();
+  assert.equal(target.textContent,'https://platform.openai.com/api-keys');
+  await done.click();
+  assert.match(nodes.message.textContent,/Aucune action/);
+});
