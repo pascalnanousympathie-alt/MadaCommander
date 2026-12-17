@@ -131,3 +131,40 @@ test("actual worker process interruption after settled write is recovered withou
   server.closeAllConnections?.();await new Promise(r=>server.close(r));
  }
 });
+
+
+test("legacy PID lock is never reclaimed while process is alive",async t=>{
+ const d=await fixture(t);
+ await writePrivate(path.join(d,"worker.lock"),{pid:process.pid,nonce:randomUUID()});
+ assert.equal((await readLock(d)).alive,true);
+ await assert.rejects(()=>acquireLock(d),/active/);
+});
+test("verified recycled PID start identity permits stale lock recovery without signaling process",async t=>{
+ const d=await fixture(t),first=await acquireLock(d);
+ const identity=first.owner.processIdentity;
+ await first.release();
+ if(!identity?.startTicks){t.skip("Readable proc start identity unavailable");return;}
+ const old={pid:process.pid,nonce:randomUUID(),processIdentity:{...identity,startTicks:(BigInt(identity.startTicks)+1n).toString()}};
+ await writePrivate(path.join(d,"worker.lock"),old);
+ assert.equal((await readLock(d)).alive,false);
+ const fresh=await acquireLock(d);
+ try{assert.equal((await readLock(d)).alive,true);assert.notEqual(fresh.owner.nonce,old.nonce);assert.equal(fresh.owner.processIdentity.startTicks,identity.startTicks);}
+ finally{await fresh.release();}
+});
+test("verified changed boot identity permits stale lock recovery",async t=>{
+ const d=await fixture(t),first=await acquireLock(d),identity=first.owner.processIdentity;
+ await first.release();
+ if(!identity?.bootId){t.skip("Readable boot identity unavailable");return;}
+ const old={pid:process.pid,nonce:randomUUID(),processIdentity:{...identity,bootId:randomUUID()}};
+ await writePrivate(path.join(d,"worker.lock"),old);
+ assert.equal((await readLock(d)).alive,false);
+ const fresh=await acquireLock(d);try{assert.equal((await readLock(d)).alive,true)}finally{await fresh.release();}
+});
+test("malformed optional process identity fails closed",async t=>{
+ const d=await fixture(t);
+ for(const processIdentity of [{},{startTicks:"not-a-number"},{bootId:"bad"},{startTicks:"123",other:"invalid"}]){
+  await writePrivate(path.join(d,"worker.lock"),{pid:process.pid,nonce:randomUUID(),processIdentity});
+  await assert.rejects(()=>readLock(d),/Invalid local lock/);
+  await assert.rejects(()=>acquireLock(d),/Invalid local lock/);
+ }
+});

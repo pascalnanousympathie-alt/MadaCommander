@@ -142,3 +142,88 @@ commands run with the local OS user's privileges; the working directory is
 not an OS sandbox. Never request secrets, grant root, open a remote debug port
 or use another account's data. Authentication, quota, bounded execution,
 safe file operations and user authorization remain required.
+
+## v0.1.8 reliability candidate (not promoted)
+
+The consolidated candidate includes the reviewed fixed backup inventory/RLS and strict
+soak diagnostics changes. The previous v0.1.7 artifact remains immutable; the new
+candidate uses version 0.1.8. No additional tools, privileges, schema changes,
+provider opt-ins or production promotion are introduced.
+
+- Local production backup of the approved 14 Mada tables, encrypted archive SHA-256,
+  isolated PostgreSQL restore and daily dedup were verified on 2026-12-13.
+  The local daily supervisor is registered. Do not claim an off-device copy until verified.
+- Run `python -I scripts/backup-ops.py --root "$HOME/MadaBackups" --status` for bounded
+  local integrity/freshness evidence. The `--monitor --notify` variant records an
+  owner-only status and submits a local Termux notification on a state transition
+  or unsuccessful notification retry. Notification submission does not prove display.
+  A 30-hour maximum age covers daily scheduling with a short grace period.
+- For an explicitly authorized private external mount, run
+  `python -I scripts/backup-ops.py --root "$HOME/MadaBackups" --copy --destination /absolute/private/mount --confirm`.
+  It requires a distinct filesystem, copies only ciphertext and checksum, verifies
+  the destination, refuses overwrite and is idempotent for an identical copy.
+  A separate filesystem alone does not prove geographic/off-device independence;
+  confirm the mount's actual storage and keep the recovery key separately under
+  owner control. An interrupted partial copy requires manual review, not overwrite.
+- Optional local agent environment `MADA_LOW_DATA_MODE=1` changes the normal
+  polling interval from 15 to 30 seconds; heartbeat and backoff remain unchanged.
+  `MADA_MIN_FREE_RAM_MIB` (32..4096) and `MADA_MIN_FREE_DISK_MIB` (16..65536)
+  configure only higher admission floors. Invalid explicit limits or unavailable
+  required measurements block new job claims. Linux/Android uses MemAvailable when
+  accessible. The local resources/doctor output reports the measurement and limits.
+- Existing automatic reconnect, job journal, watchdog and installer rollback remain.
+  An uncertain non-idempotent job is never automatically replayed. Keep auth
+  rejection, quota, RLS and audit behavior unchanged. No physical reboot is implied
+  by startup-definition tests. Never restart the live agent merely to finish a report.
+- Long endurance remains a separate strict gate; any failed sample or worker restart
+  fails that run. Do not discard historic failures.
+
+
+### v0.1.8 dashboard and network tolerance
+
+- The Devices page shows account-scoped connected/offline agent counts and queued, running, succeeded and failed job counts. It refreshes every 30 seconds only while signed in and the page is visible. Hiding the page pauses polling; returning refreshes immediately. Session-epoch checks discard late responses after logout or account changes. It never exposes job inputs, outputs, tokens or local file paths.
+- The strict endurance canary defaults to a 30-second per-request timeout (bounded 5–60 seconds), configurable with `--request-timeout-ms`. It does not retry, forgive or remove a failed sample. The timeout only accommodates slower mobile connections; the final gate still requires zero failed samples and zero agent restarts.
+
+### Multi-client MCP onboarding (private candidate)
+
+The homepage adds branded setup cards for ChatGPT, Claude Web/Desktop, Claude Code,
+Codex, Cursor, VS Code/Copilot, Gemini CLI, Windsurf/Cascade and other MCP clients.
+All instructions identify the canonical service, not an unauthenticated preview.
+Setup or install links do not imply an enabled OAuth client or completed connection.
+
+Existing ChatGPT behavior remains the default. Additional CIMD identities are
+opt-in via `MADA_OAUTH_ADDITIONAL_CIMD_CLIENTS` (comma-separated exact keys
+`claude,claude-code,codex`, also requiring the existing `MADA_OAUTH_CIMD_ENABLED`).
+Only fixed published additional-client metadata URLs are fetched; no arbitrary URL,
+redirect following or open dynamic registration is introduced. Claude web uses its
+exact HTTPS callback; native clients use a published loopback callback template
+on the same host and path with a valid port. PKCE S256, state, resource and user
+consent remain mandatory. Disable a new client key to block its new and existing
+token use; revoke its grant from Connected applications before removing configuration.
+
+For clients supporting a pre-registered public OAuth client ID, the operator may
+configure `MADA_OAUTH_MANAGED_CLIENTS_JSON` as a bounded JSON array of records
+`{clientId:"mada-client-example",name:"Example",redirectUris:["https://client.example/callback"]}`.
+These are example identifiers, not active registrations. Each redirect is exact,
+no client secret or shared bearer token is published, and invalid configuration
+fails closed. Remove the record to disable that managed identity. A client that
+only supports dynamic registration needs further integration, not a bypass.
+
+Do not enable new providers in production until their current metadata and actual
+callback have been inspected, their own Google consent and token flow passed in a
+separate private environment, and cross-account/client isolation, refresh,
+revocation and tool admission have been tested. Do not publish the ChatGPT plugin,
+reuse production credentials in Preview, or change quotas/billing as part of this UI.
+
+References:
+- https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp
+- https://learn.microsoft.com/entra/agent-id/client-id-metadata-documents
+- https://code.claude.com/docs/en/mcp
+- https://learn.chatgpt.com/docs/extend/mcp
+- https://cursor.com/docs/mcp
+- https://code.visualstudio.com/docs/agent-customization/mcp-servers
+- https://geminicli.com/docs/tools/mcp-server/
+- https://docs.devin.ai/desktop/cascade/mcp
+- Brand SVG paths: Simple Icons (CC0 artwork; third-party trademarks remain their
+  owners' marks), commit 5a24a8d9a23d62363d58df84e54682efb53eaa7c; OpenAI glyph from Simple Icons tag 13.0.0.
+  Locally embedded, with no external asset fetch or claim of affiliation.

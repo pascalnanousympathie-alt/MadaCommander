@@ -23,6 +23,7 @@ if (process.env.NODE_ENV === "production" && process.env.MADA_COMMANDER_ALLOW_PR
 const oldBase = process.env.MADA_PUBLIC_BASE_URL;
 const oldMode = process.env.NODE_ENV;
 const oldClients = process.env.MADA_OAUTH_CLIENT_IDS;
+const oldManagedClients = process.env.MADA_OAUTH_MANAGED_CLIENTS_JSON;
 const suffix = crypto.randomUUID();
 const marker = "mcp-tenant-test:" + suffix;
 const fixtureClient = marker + ":client";
@@ -323,6 +324,44 @@ try {
   assert.equal((await oauthForm("/oauth/token", { ...refreshGrant, refresh_token: rotated.refresh_token })).status, 400);
   pass("OAuth revocation preserves wrong-client isolation and invalidates owned access and refresh tokens");
 
+  // Managed OAuth clients remain separately revocable and disabled by default.
+  // Use only UUID-tagged synthetic rows in the isolated tenant database.
+  const managedId = "mada-client-" + suffix;
+  const managedRedirect = "http://localhost:32123/oauth/callback";
+  const managedConfig = JSON.stringify([{clientId:managedId,name:"Synthetic CLI",redirectUris:[managedRedirect]}]);
+  process.env.MADA_OAUTH_MANAGED_CLIENTS_JSON = managedConfig;
+  const managedCode = randomToken(32);
+  const managedVerifier = randomToken(48);
+  await query(
+    "INSERT INTO mada_oauth_codes(code_hash,user_id,client_id,redirect_uri,code_challenge,scope,resource,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,now()+interval '90 seconds')",
+    [hashToken(managedCode), userA, managedId, managedRedirect, pkceChallenge(managedVerifier), [REQUIRED_SCOPE], base]
+  );
+  const managedGrant = {grant_type:"authorization_code",client_id:managedId,redirect_uri:managedRedirect,resource:base,code:managedCode,code_verifier:managedVerifier};
+  assert.equal((await oauthForm("/oauth/token",{...managedGrant,redirect_uri:"http://localhost:32124/oauth/callback"})).status,400);
+  const managedExchange = await oauthForm("/oauth/token",managedGrant);
+  assert.equal(managedExchange.status,200);
+  const managedTokens = managedExchange.body;
+  const managedAccess = await rpc(managedTokens.access_token,"mada_agent_status");
+  assert.equal(managedAccess.status,200);
+  assert.deepEqual(managedAccess.body.result.structuredContent.agents.map(a=>a.name),["Agent A test"]);
+  const managedRefresh = {grant_type:"refresh_token",client_id:managedId,resource:base,refresh_token:managedTokens.refresh_token};
+  assert.equal((await oauthForm("/oauth/token",{...managedRefresh,client_id:otherClient})).status,400);
+  process.env.MADA_OAUTH_MANAGED_CLIENTS_JSON = "[]";
+  assert.equal((await rpc(managedTokens.access_token,"mada_agent_status")).status,401);
+  const disabledRefresh = await oauthForm("/oauth/token",managedRefresh);
+  assert.equal(disabledRefresh.status,400);
+  assert.equal(disabledRefresh.body.error,"invalid_client");
+  // Owner B cannot revoke A's client grant; owner A can revoke it even after disable.
+  const foreignGrantRevoke = await localApi("/api/oauth/connections/revoke",sessionB,{clientId:managedId},"cookie");
+  assert.ok([200,404].includes(foreignGrantRevoke.status));
+  process.env.MADA_OAUTH_MANAGED_CLIENTS_JSON = managedConfig;
+  assert.equal((await rpc(managedTokens.access_token,"mada_agent_status")).status,200);
+  const ownGrantRevoke = await localApi("/api/oauth/connections/revoke",sessionA,{clientId:managedId},"cookie");
+  assert.equal(ownGrantRevoke.status,200);
+  assert.equal((await rpc(managedTokens.access_token,"mada_agent_status")).status,401);
+  assert.equal((await oauthForm("/oauth/token",managedRefresh)).status,400);
+  pass("managed OAuth grant is owner/client bound, blocked on disable and independently revocable");
+
   // Real PostgreSQL row locking, without running the counted tool or billing.
   const beforeA = (await usage(userA)).usage.used;
   await query(
@@ -394,5 +433,6 @@ try {
   if (oldBase === undefined) delete process.env.MADA_PUBLIC_BASE_URL; else process.env.MADA_PUBLIC_BASE_URL = oldBase;
   if (oldMode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = oldMode;
   if (oldClients === undefined) delete process.env.MADA_OAUTH_CLIENT_IDS; else process.env.MADA_OAUTH_CLIENT_IDS = oldClients;
+  if (oldManagedClients === undefined) delete process.env.MADA_OAUTH_MANAGED_CLIENTS_JSON; else process.env.MADA_OAUTH_MANAGED_CLIENTS_JSON = oldManagedClients;
   await closePool();
 }

@@ -52,3 +52,39 @@
 - No production schema/permissions, paid provider, marketplace or canonical
   deployment change is part of this candidate. Keep the active agent stable
   during the endurance test.
+
+## Production backup and reliability candidate — 2026-12-13
+
+- Live v0.1.6 remains active; staged v0.1.7 installation, upgrade/rollback and
+  live second-account isolation passed. No canonical promotion was performed.
+- Dedicated read-only TLS backup role, local encrypted production export of the
+  approved 14 tables, SHA-256, isolated restore including RLS, daily dedup and
+  supervised daily service verified. No production restore or credential in Git.
+- Off-device copy and separate recovery-key custody remain outstanding.
+- Strict local endurance produced network/response failures; no full seven-hour
+  PASS yet. A separate supervised run retains all failure evidence.
+- Consolidated v0.1.8 candidate includes the backup and soak fixes plus private
+  backup integrity monitoring, verified external-volume copy, opt-in low-data
+  polling and configurable admission floors. Exact integrated CI, a real external
+  destination, physical reboot and final gated promotion remain separate.
+
+- v0.1.8 adds a live account dashboard with visible-page-only 30-second refresh, session-epoch protection after logout, and a bounded 30-second default endurance request timeout. Focused dashboard/soak tests passed locally; the full local verify run was interrupted by the paired device becoming unresponsive, so GitHub CI is the authoritative full-suite gate.
+
+
+## Multi-AI candidate — 2026-12-14
+
+- Canonical production still uses v0.1.6 (dpl_CHWTmAmFEuKJHrLZvVdRJ76Dr4KJ).
+  v0.1.8 has passed the earlier isolated Termux upgrade/rollback; the new
+  Multi-AI build is a separate candidate, not an installed live agent.
+- Added opt-in OAuth client policy and setup cards; new client identities remain
+  disabled until private, real end-to-end consent and tool invocation pass.
+  CI run 49222327264: security audit 55/55 passed; native Windows/macOS lifecycle
+  and encrypted backup regression passed. The verify job failed on an obsolete
+  source identifier assertion in the consent regression test. This change
+  retains nonce/owner/expiry checks and verifies the actual multi-client guard.
+- Added synthetic isolated database coverage for managed-client grant exchange,
+  exact callback and client binding, disable behavior, and owner-scoped revocation.
+  New CI must pass before claiming these additional checks have passed.
+- The paired agent and Desktop Commander Vanessa are offline at this checkpoint;
+  installed version and pending Android reboot/endurance cannot be verified.
+  No production merge/promotion, new provider activation, or device restart.

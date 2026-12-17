@@ -9,6 +9,7 @@
     }
   },
   "rewrites": [
+    { "source": "/connection.html", "destination": "/api/router?route=connection" },
     { "source": "/api/plan", "destination": "/api/router?route=plan" },
     { "source": "/api/jobs", "destination": "/api/router?route=jobs" },
     { "source": "/api/webhooks/papi", "destination": "/api/router?route=papi-webhook" },

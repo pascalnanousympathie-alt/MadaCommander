@@ -37,16 +37,53 @@ function alive(pid){
  if(!Number.isSafeInteger(pid)||pid<=0)return true;
  try{process.kill(pid,0);return true;}catch(e){return e.code!=="ESRCH";}
 }
-const validLock=x=>x&&uuid.test(x.nonce)&&Number.isSafeInteger(x.pid)&&x.pid>0;
+const validTicks=x=>typeof x==="string"&&/^\d{1,32}$/.test(x);
+const validBoot=x=>typeof x==="string"&&uuid.test(x);
+function validProcessIdentity(x){
+ return x&&typeof x==="object"&&!Array.isArray(x)&&
+  Object.keys(x).every(k=>["startTicks","bootId"].includes(k))&&
+  (Object.hasOwn(x,"startTicks")||Object.hasOwn(x,"bootId"))&&
+  (!Object.hasOwn(x,"startTicks")||validTicks(x.startTicks))&&
+  (!Object.hasOwn(x,"bootId")||validBoot(x.bootId));
+}
+// A PID may be recycled. On Linux/Android compare only independently readable
+// process start and boot identifiers. Missing /proc evidence (including EPERM)
+// is deliberately not proof of death. Legacy and other OS locks stay fail-closed.
+async function processIdentity(pid){
+ if(!["linux","android"].includes(process.platform))return null;
+ const identity={};
+ try{
+  const raw=await fs.readFile("/proc/"+pid+"/stat","utf8");
+  const close=raw.lastIndexOf(")");
+  if(close>=0){
+   const ticks=raw.slice(close+1).trim().split(/\s+/)[19];
+   if(validTicks(ticks))identity.startTicks=ticks;
+  }
+ }catch{}
+ try{
+  const boot=(await fs.readFile("/proc/sys/kernel/random/boot_id","utf8")).trim();
+  if(validBoot(boot))identity.bootId=boot;
+ }catch{}
+ return validProcessIdentity(identity)?identity:null;
+}
+const validLock=x=>x&&uuid.test(x.nonce)&&Number.isSafeInteger(x.pid)&&x.pid>0&&
+ (!Object.hasOwn(x,"processIdentity")||validProcessIdentity(x.processIdentity));
 export async function readLock(dir,name="worker"){
  const lock=await readPrivate(path.join(dir,name+".lock"));
  if(lock&&!validLock(lock))throw new RuntimeBlocked("Invalid local lock. Inspect before starting another worker.");
- return lock?{...lock,alive:alive(lock.pid)}:null;
+ if(!lock)return null;
+ let active=alive(lock.pid);
+ if(active&&lock.processIdentity){
+  const current=await processIdentity(lock.pid);
+  if(current&&["startTicks","bootId"].some(k=>Object.hasOwn(current,k)&&Object.hasOwn(lock.processIdentity,k)&&current[k]!==lock.processIdentity[k]))active=false;
+ }
+ return {...lock,alive:active};
 }
 export async function acquireLock(dir,name="worker"){
  await privateDirectory(dir);
  const file=path.join(dir,name+".lock"),guard=path.join(dir,name+".recovery");
  const owner={pid:process.pid,nonce:randomUUID()};
+ const identity=await processIdentity(process.pid);if(identity)owner.processIdentity=identity;
  async function create(){
   const h=await fs.open(file,"wx",0o600);
   try{await h.writeFile(JSON.stringify(owner));await h.sync();}finally{await h.close();}
@@ -112,14 +149,27 @@ export function jobJournal(dir,identity){
   async clear(jobId){const r=await read();if(r?.jobId!==jobId)throw new RuntimeBlocked("Job journal mismatch.");await fs.unlink(file);}
  };
 }
+const MIB=1024*1024;
+function resourceFloor(env,name,min,max){
+ const raw=env[name];
+ if(raw===undefined||raw==="")return {mib:min,custom:false,valid:true};
+ const n=typeof raw==="string"&&/^\d{1,5}$/.test(raw)?Number(raw):NaN;
+ return {mib:Number.isSafeInteger(n)&&n>=min&&n<=max?n:min,custom:true,valid:Number.isSafeInteger(n)&&n>=min&&n<=max};
+}
 export function resourcePolicy({memoryFreeBytes,diskFreeBytes,loadAverage,logicalParallelism,battery},env=process.env){
  const reasons=[];
- if(memoryFreeBytes>0&&memoryFreeBytes<32*1024*1024)reasons.push("low_memory");
- if(diskFreeBytes!==null&&diskFreeBytes<16*1024*1024)reasons.push("low_disk");
+ const ram=resourceFloor(env,"MADA_MIN_FREE_RAM_MIB",32,4096),disk=resourceFloor(env,"MADA_MIN_FREE_DISK_MIB",16,65536);
+ if(!ram.valid||!disk.valid)reasons.push("invalid_resource_limits");
+ if(Number.isFinite(memoryFreeBytes)&&memoryFreeBytes>0){
+  if(memoryFreeBytes<ram.mib*MIB)reasons.push("low_memory");
+ }else if(ram.custom)reasons.push("memory_unavailable");
+ if(Number.isFinite(diskFreeBytes)&&diskFreeBytes>=0){
+  if(diskFreeBytes<disk.mib*MIB)reasons.push("low_disk");
+ }else if(disk.custom)reasons.push("disk_unavailable");
  const max=Number(env.MADA_MAX_LOAD_PER_CPU);
  if(Number.isFinite(max)&&max>0&&Array.isArray(loadAverage)&&loadAverage[0]/Math.max(1,logicalParallelism)>max)reasons.push("high_load");
  if(env.MADA_PAUSE_LOW_BATTERY==="1"&&battery?.discharging===true&&battery.percent<15)reasons.push("low_battery");
- return {canClaim:reasons.length===0,reasons};
+ return {canClaim:reasons.length===0,reasons,limits:{memoryMib:ram.mib,diskMib:disk.mib}};
 }
 async function batteryStatus(){
  if(!["linux","android"].includes(process.platform))return null;
@@ -135,11 +185,19 @@ async function batteryStatus(){
  return null;
 }
 export async function resources(dir){
- const mem=os.freemem(),total=os.totalmem();let disk=null;
+ let mem=os.freemem(),memoryMeasurement="os.freemem";
+ const total=os.totalmem();let disk=null;
+ if(["linux","android"].includes(process.platform)){
+  try{
+   const match=/^MemAvailable:\s+(\d+)\s+kB\s*$/m.exec(await fs.readFile("/proc/meminfo","utf8"));
+   const available=match?Number(match[1])*1024:0;
+   if(Number.isSafeInteger(available)&&available>0&&available<=total){mem=available;memoryMeasurement="MemAvailable";}
+  }catch{}
+ }
  try{const s=await fs.statfs(dir);disk=Number(s.bavail)*Number(s.bsize);}catch{}
  const metrics={memoryFreeBytes:mem,memoryTotalBytes:total,diskFreeBytes:disk,processRssBytes:process.memoryUsage().rss,
   loadAverage:process.platform==="win32"?null:os.loadavg(),logicalParallelism:os.availableParallelism(),battery:await batteryStatus()};
- return {...metrics,...resourcePolicy(metrics),
+ return {...metrics,...resourcePolicy(metrics),memoryMeasurement,lowDataMode:process.env.MADA_LOW_DATA_MODE==="1",
   note:"Advisory admission only; no OS sandbox or CPU quota. Optional load and battery limits pause new jobs, not running jobs. Unavailable battery data is null."};
 }
 export async function supervise(dir,script,{runChild,wait=delay}={}){

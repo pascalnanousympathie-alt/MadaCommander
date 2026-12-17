@@ -119,15 +119,21 @@ test("OAuth consent tolerates embedded browser origins while requiring one-time 
   assert.match(api, /WHERE transaction_id = \$1 AND user_id = \$2 AND consent_nonce_hash = \$3 AND expires_at > now\(\) LIMIT 1/);
   assert.match(api, /WHERE transaction_id = \$1 AND user_id = \$2 AND consent_nonce_hash = \$3 AND expires_at > now\(\) FOR UPDATE/);
   const approveHandler = api.slice(api.indexOf("async function handleOAuthApprove"), api.indexOf("async function handleOAuthToken"));
-  assert.doesNotMatch(approveHandler, /await clientIdAllowed|await clientRedirectAllowed/, "consent must not refetch remote client metadata");
-  assert.match(approveHandler, /staticClientAllowed/);
-  assert.match(approveHandler, /dynamicChatGptClientAllowed/);
+  assert.doesNotMatch(approveHandler, /await\s+(?:clientIdAllowed|clientRedirectAllowed|getCimdMetadata|fetch)\b/, "consent must not refetch remote client metadata");
+  assert.ok(approveHandler.includes("staticClientPairAllowed(row.client_id, row.redirect_uri)"));
+  assert.ok(approveHandler.includes("isTrustedCimdUrl(row.client_id)"));
+  assert.ok(approveHandler.includes("approvedCimdRedirect(row.client_id, row.redirect_uri)"));
+  assert.match(approveHandler, /if \(clientDisabled\(row\.client_id, CIMD_ENABLED\) \|\| \(!staticClientAllowed && !dynamicClientAllowed\)\)/);
+  assert.ok(approveHandler.indexOf("clientDisabled(row.client_id, CIMD_ENABLED)") < approveHandler.indexOf("INSERT INTO mada_oauth_codes"));
   assert.ok(api.includes("AbortSignal.timeout(12_000)"), "CIMD fetch timeout should tolerate metadata latency");
 });
 
 test("the Vercel entrypoint exports a valid default handler and help exposes no agent secrets", async () => {
   assert.equal(typeof vercelHandler, "function");
   const { executePublicTool } = await import("../lib/tools.mjs");
+  const invalid = await executePublicTool("mada_connection_help", { unexpected: "synthetic-value" }, { userId: "user-test", scope: ["mada:workspace"] });
+  assert.equal(invalid.isError, true);
+  assert.doesNotMatch(JSON.stringify(invalid), /synthetic-value/);
   const result = await executePublicTool("mada_connection_help", {}, { userId: "user-test", scope: ["mada:workspace"] });
   assert.equal(result.isError, false);
   assert.deepEqual(Object.keys(result.structuredContent).sort(), ["pairing", "projects", "revoke"]);
@@ -240,6 +246,23 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
   assert.deepEqual(listed.body.result.tools.map(t => t.name), PUBLIC_TOOLS.map(t => t.name));
   assert.ok(listed.body.result.tools.every(t => t.outputSchema && t.outputSchema.type === "object"));
 
+  const uiTool = listed.body.result.tools.find(t=>t.name==="mada_connection_help");
+  assert.equal(uiTool._meta.ui.resourceUri,"ui://mada-commander/secure-interaction-v4.html");
+  assert.equal(listed.body.result.tools.filter(t=>t._meta?.ui?.resourceUri).length,1);
+  assert.equal(init.body.result.capabilities.resources.listChanged,false);
+  const uiList=await rpc({jsonrpc:"2.0",id:201,method:"resources/list"});
+  assert.equal(uiList.body.result.resources.length,1);
+  const uri=uiList.body.result.resources[0].uri;
+  assert.equal(uri,uiTool._meta.ui.resourceUri);
+  const uiRead=await rpc({jsonrpc:"2.0",id:202,method:"resources/read",params:{uri}});
+  assert.equal(uiRead.body.result.contents[0].mimeType,"text/html;profile=mcp-app");
+  assert.match(uiRead.body.result.contents[0].text,/Interaction sécurisée/);
+  assert.match(uiRead.body.result.contents[0].text,/portal-cwd/);
+  assert.match(uiRead.body.result.contents[0].text,/portal-browse-check/);
+  assert.match(uiRead.body.result.contents[0].text,/shell-line/);
+  assert.match(uiRead.body.result.contents[0].text,/shell-secure/);
+  const invalidUi=await rpc({jsonrpc:"2.0",id:203,method:"resources/read",params:{uri:"file:///etc/passwd"}});
+  assert.equal(invalidUi.body.error.code,-32002);
   const resourceMeta = await fetch(process.env.MADA_PUBLIC_BASE_URL + "/.well-known/oauth-protected-resource");
   assert.equal(resourceMeta.status, 200);
   const resourceDoc = await resourceMeta.json();
