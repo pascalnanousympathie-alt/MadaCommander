@@ -28,13 +28,13 @@ export function installBrowserPanel(el,invoke){
   get("reconnect").disabled=busy||!!job||uncertain;
   get("test").disabled=get("start").disabled=locked||!target();
   get("poll").disabled=busy||!job;
-  get("stop").disabled=busy||(!session&&!job)||stop||uncertain;
+  get("stop").disabled=busy||(!session&&!job)||job?.op==="preview_close"||stop||uncertain;
   get("close").disabled=busy||!!job||!session||uncertain;
  }
  function sites(){
   site.replaceChildren();
   if(external()){option(site,"example","https://example.org/");option(site,"mada","Mada Commander (production)");}
-  else{option(site,"demo",t(10));option(site,"index",t(23)+" · index.html");}
+  else{option(site,"demo",t(11));option(site,"index",t(23)+" · index.html");}
  }
  function reset(){armed=false;result.textContent="";refresh();}
  async function queue(op,args){
@@ -46,9 +46,9 @@ export function installBrowserPanel(el,invoke){
  async function load(){
   const data=await invoke("mada_list_projects",{});
   projects=data.projects.filter(p=>p.agentConnected===true&&p.agentId&&p.projectId).slice(0,100);
-  project.replaceChildren();option(project,"",t(9));
+  project.replaceChildren();option(project,"",t(10));
   projects.forEach((p,i)=>option(project,String(i+1),(i+1)+" · "+p.name));
-  say(projects.length?9:16,String(projects.length));
+  say(projects.length?10:16,String(projects.length));
  }
  async function poll(){
   const r=await invoke("mada_job_status",{jobId:job.id});
@@ -59,7 +59,9 @@ export function installBrowserPanel(el,invoke){
   if(r.status!=="succeeded"){stop=false;say(16,r.status);return;}
   const data=r.result?.data;
   if(!data||r.result.operation!=="browser_"+op){uncertain=true;throw Error();}
-  if(data.closed){session=null;stop=false;say(15);return;}
+  if(op==="preview_close"&&data.closed!==true){uncertain=true;throw Error();}
+  if(data.closed===true){
+   if(op!=="preview_close"||data.sessionId&&data.sessionId!==session){uncertain=true;throw Error();}session=null;stop=false;say(15);return;}
   if(data.mode==="probe"){
    const v=data[mode.value==="auto"?"headless":mode.value];
    say(v==="configure"?18:v==="untested"?19:16,(v==="unavailable"?"⚪":"🟠")+" "+data.freeMiB+" MiB");stop=false;return;
@@ -93,6 +95,13 @@ export function installBrowserPanel(el,invoke){
  for(const k of keys.slice(3))get(k).addEventListener("click",()=>action(k));
  mode.addEventListener("change",()=>{sites();reset();});
  for(const n of [site,project])n.addEventListener("change",reset);
- lang.addEventListener("change",()=>{if(!session&&!job&&!busy&&!uncertain){sites();reset();}else refresh();});
- sites();refresh();say(9);
+ lang.addEventListener("change",()=>{
+  if(project.options?.length)project.options[0].textContent=t(10);
+  if(!external()&&site.options?.length===2){
+   site.options[0].textContent=t(11);
+   site.options[1].textContent=t(23)+" · index.html";
+  }
+  if(!session&&!job&&!busy&&!uncertain){reset();if(!target())say(10);}else refresh();
+ });
+ option(project,"",t(10));sites();refresh();say(10);
 }
