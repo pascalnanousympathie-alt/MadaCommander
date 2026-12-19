@@ -97,3 +97,23 @@ test("mobile dashboard in real Chromium with isolated account and heartbeat fixt
  assert.match(await screen(),/New signal received/);
  console.log("CONTACT_UI_CHROMIUM_FIXTURE_VERIFIED");
 });
+
+test("AUTO runs a synthetic mobile page in private Chromium and releases capacity",async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"mada-mode-"));
+ const p={agentId:"qa-device",projectId:"qa",path:root};
+ const prev=process.env.MADA_ENABLE_BROWSER_QA;process.env.MADA_ENABLE_BROWSER_QA="1";
+ const call=(op,args)=>runExtra(p,{op,args});
+ let sessionId;
+ t.after(async()=>{if(sessionId)await call("browser_preview_close",{sessionId}).catch(()=>{});if(prev===undefined)delete process.env.MADA_ENABLE_BROWSER_QA;else process.env.MADA_ENABLE_BROWSER_QA=prev;await fs.rm(root,{recursive:true,force:true});});
+ const a={mode:"auto",entryFile:"@demo",directory:".",width:390,height:844,enableLocalJs:true};
+ const started=Date.now();
+ for(let i=0;i<2;i++){
+  const s=await call("browser_preview_start",a);sessionId=s.sessionId;
+  assert.equal(s.mode,"headless");
+  assert.equal((await call("browser_snapshot",{sessionId})).title,"Mada QA");
+  assert.ok((await call("browser_click",{sessionId,selector:"#test"})).ok);
+  assert.match((await call("browser_snapshot",{sessionId})).text,/1/);
+  assert.ok((await call("browser_preview_close",{sessionId})).closed);sessionId=null;
+ }
+ console.log("MADA_AUTO_METRICS",JSON.stringify({twoSessionsMs:Date.now()-started,nodePeakKiB:process.resourceUsage().maxRSS}));
+});

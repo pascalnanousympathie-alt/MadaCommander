@@ -20,7 +20,7 @@ const runtimeFiles = [
   "lib/semantic-catalog.mjs", "lib/semantic-tools.mjs", "lib/semantic-worker.mjs",
   "lib/android-catalog.mjs", "lib/android-tools.mjs",
   "lib/native-catalog.mjs", "lib/native-tools.mjs",
-  "lib/browser-catalog.mjs", "lib/browser-qa.mjs",
+  "lib/browser-modes.mjs", "lib/browser-catalog.mjs", "lib/browser-qa.mjs",
   "lib/web-catalog.mjs", "lib/web-tools.mjs",
   "lib/data-catalog.mjs", "lib/data-tools.mjs", "lib/local-db-worker.py",
   "lib/ai-catalog.mjs", "lib/ai-providers.mjs", "lib/mcp-integrations.mjs",
