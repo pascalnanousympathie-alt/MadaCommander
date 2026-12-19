@@ -12,6 +12,9 @@ main{max-width:900px;margin:auto;padding:56px 28px 72px;min-height:calc(100vh - 
 .status,.label{font-size:13px;color:var(--muted);overflow-wrap:anywhere}.ok{color:var(--green)}.warn{color:#ffac62}.err{color:var(--red)}.pill{display:inline-flex;align-items:center;border:1px solid #444;padding:5px 9px;border-radius:999px;font-size:11px;letter-spacing:.2px}.install{padding:0;overflow:hidden}.terminal-head{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:16px 20px;border-bottom:1px solid var(--line)}.os{display:flex;gap:5px;flex-wrap:wrap}.os button{padding:7px 11px;background:transparent;border:1px solid transparent;border-radius:7px;color:var(--muted);cursor:pointer;font-size:13px}.os button[aria-pressed="true"]{border-color:#494949;background:#202020;color:#fff}.terminal{padding:20px}.code{background:#080808;border:1px solid #303030;border-radius:10px;padding:15px;font:13px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;white-space:pre-wrap;user-select:text;color:#f4f4f4}.command-row{display:flex;justify-content:flex-end;margin-top:12px}.meta{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}details{margin-top:14px;color:var(--muted)}summary{cursor:pointer;color:#ddd;font-size:13px}input,select{background:#111;color:#fff;border:1px solid #444;border-radius:9px;padding:10px;max-width:100%}.agent{border:1px solid #333;padding:12px;border-radius:10px;margin-top:9px}.ai-client-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-top:14px}.ai-client{padding:12px;background:#090909;border:1px solid var(--line);border-radius:10px;min-width:0}.ai-client summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none}.ai-client summary::-webkit-details-marker{display:none}.ai-client summary:after{content:"+";margin-left:auto;color:var(--muted)}.ai-client[open] summary:after{content:"−"}.client-logo{width:27px;height:27px;flex:none;color:#f5f5f5}.ai-client-name{display:block;font-weight:650}.ai-client .code{margin-top:10px;font-size:12px}.ai-client .row{gap:8px;flex-wrap:wrap}.ai-client .status{margin:8px 0}.dashboard-metrics{grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px;margin:12px 0 0}.metric{background:#080808;border:1px solid var(--line);border-radius:10px;padding:12px;min-width:0}.metric span{display:block;color:var(--muted);font-size:12px}.metric strong{display:block;font-size:24px;line-height:1.2;margin-top:4px}.price{font-size:36px;letter-spacing:-1px;font-weight:750}.price small{font-size:14px;letter-spacing:0;color:var(--muted)}.plans .card:last-child{border-color:var(--orange)}.page-title{margin-bottom:24px}.foot{font-size:12px;color:var(--muted);line-height:1.7}.footer{border-top:1px solid var(--line);padding:20px 0}.footer .shell{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.footer a{font-size:12px}.stack>*+*{margin-top:14px}ul{padding-left:20px;color:var(--muted)}
 @media(max-width:600px){.shell{padding:0 16px}.topbar{min-height:64px;gap:8px}.brandword{font-size:16px}.logo{width:35px;height:35px}.top-actions .pill{display:none}main{padding:32px 16px 44px;min-height:calc(100vh - 135px)}.home-head{margin-bottom:20px}.terminal-head,.terminal,.meta{padding:14px}.command-row .btn{width:100%}.nav{display:grid;grid-template-columns:1fr 1fr}.nav button{text-align:left}.grid{grid-template-columns:1fr}.card{padding:16px}.install{padding:0}.code{font-size:12px}h1{letter-spacing:-.8px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+.liveContact::before{content:"";width:10px;height:10px;background:#20d978;box-shadow:0 0 0 3px #20d97828;border-radius:50%;margin-right:8px}
+.deviceActions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+#stopCheck[hidden]{display:none}#deviceLang{padding:10px;border:1px solid var(--muted);border-radius:8px;font:inherit}
 </style></head>
 <body>
 <header class="top"><div class="shell"><div class="topbar"><a class="brand" href="#home" aria-label="Mada Commander home"><svg class="logo" viewBox="0 0 256 256" aria-label="Mada Commander" role="img"><path fill="white" d="M35 167V84L43 75H61L101 118L140 75H158L166 84V167L158 176H139V114L101 157L62 114V176H43ZM173 158H214L219 163V170L213 176H173Z"/></svg><span class="brandword">Mada<span class="dot">.</span>Commander</span></a><div class="top-actions"><span class="pill warn" id="heroStatusBadge">CONFIGURATION REQUIRED</span><button type="button" class="btn" id="menuToggle" aria-expanded="false" aria-controls="mainMenu">Menu <span aria-hidden="true">☰</span></button></div></div><nav class="nav" id="mainMenu" aria-label="Main menu" hidden><button type="button" data-view="home" aria-current="page">Home</button><button type="button" data-view="connect">Connect</button><button type="button" data-view="devices">My devices</button><button type="button" data-view="plans">Plans &amp; payment</button><button type="button" data-view="help">Help &amp; status</button></nav></div></header>
@@ -80,7 +83,7 @@ codex mcp login mada-commander</div><div class="row"><button class="btn" type="b
 <div class="metric"><span>Successful jobs</span><strong id="metricSucceeded">—</strong></div>
 <div class="metric"><span>Failed jobs</span><strong id="metricFailed">—</strong></div>
 </div></section>
-<section class="card"><div class="row" style="justify-content:space-between"><h2>Your paired agents</h2><button class="btn" id="refreshAgents" disabled>Refresh</button></div><p id="agentsStatus">Sign in to view or revoke your own agents.</p><div id="agents"></div></section>
+<section class="card"><div class="row" style="justify-content:space-between"><h2 id="pairedHeading">Your paired agents</h2><select aria-label="Device language" id="deviceLang"><option value="mg">Malagasy</option><option value="fr">Français</option><option value="en">English</option></select><button class="btn" id="refreshAgents" disabled>Refresh</button></div><p id="agentsStatus">Sign in to view or revoke your own agents.</p><p id="deviceHelp"></p><div id="checkMessage" role="status"></div><button class="btn" id="stopCheck" hidden>Cancel</button><div id="agents"></div></section>
 <section class="card" id="jobsCard" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2>Recent jobs</h2><button class="btn" id="refreshJobs" disabled>Refresh jobs</button></div><p id="jobsStatus" aria-live="polite">Sign in to view your own jobs.</p><p class="status">Last 50 jobs. Cancel queued work only; running tasks remain protected against unsafe interruption.</p><div id="jobs"></div></section>
 <section class="card" id="oauthConnectionsCard" style="margin-top:14px">
 <div class="row" style="justify-content:space-between"><h2>Connected applications</h2><button class="btn" id="refreshConnections" disabled>Refresh</button></div>
@@ -180,7 +183,7 @@ function setLoginAvailability(ready){
  if(!signedIn)login.textContent=ready?"Sign in with Google":"Sign-in disabled until setup is complete";
 }
 async function api(url,method="GET",body){
- const response=await fetch(url,{method,credentials:"same-origin",headers:body===undefined?{}:{"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
+ const response=await fetch(url,{method,...(url==="/api/agent/list"?{cache:"no-store",signal:AbortSignal.timeout(8000)}:{}),credentials:"same-origin",headers:body===undefined?{}:{"content-type":"application/json"},body:body===undefined?undefined:JSON.stringify(body)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error(data.error_description||data.error||("HTTP "+response.status));
  return data;
@@ -238,7 +241,7 @@ async function refreshSession(){
    $("oauthConnections").replaceChildren();
    $("jobs").replaceChildren();
    $("jobsStatus").textContent="Sign in to view your own jobs.";
-   dashboardAgents=[];dashboardJobs=[];dashboardAgentsReady=false;dashboardJobsReady=false;dashboardLastUpdated=0;
+   stopCheck();dashboardAgents=[];dashboardJobs=[];dashboardAgentsReady=false;dashboardJobsReady=false;dashboardLastUpdated=0;
    renderDashboardSummary();
   }
  }catch(e){
@@ -308,11 +311,68 @@ async function refreshConnections(){
 }
 $("refreshConnections").onclick=refreshConnections;
 let agentsRefreshing=false;
+const deviceWords={
+ en:["Connected","Waiting for a new signal. If the agent stopped, reopen it on the paired device.","No new signal. Check the device and its network, then retry.","New signal received. Terminal permissions unchanged.","Cancel","Recent agent contact does not enable a shell. Reconnect checks for a new signal without revoking access or replaying jobs.","Your paired agents","Refresh","Paired device unavailable"],
+ fr:["Connecté","En attente d’un nouveau signal. Si l’agent est arrêté, relancez-le sur l’appareil associé.","Aucun nouveau signal. Vérifiez le réseau de l’appareil et réessayez.","Nouveau signal reçu. Les droits du terminal restent inchangés.","Annuler","Le point vert indique un contact récent avec l’agent. Reconnect attend un nouveau signal sans ouvrir de terminal ni rejouer de tâche.","Appareils associés","Actualiser","Appareil indisponible"],
+ mg:["Mifandray","Miandry famantarana vaovao. Raha maty ilay agent dia velomy amin’ilay fitaovana nampifandraisina.","Tsy nahazo famantarana vaovao. Jereo ny tambajotra sy ilay fitaovana dia andramo indray.","Voaray ny famantarana vaovao. Tsy niova ny fahazoan-dalana amin’ny terminal.","Ajanony","Ny teboka maitso dia manamarika vaovao vao voaray avy amin’ny agent. Tsy manokatra terminal na mamerina asa ny Reconnect.","Fitaovana nampifandraisina","Havaozy","Tsy hita ilay fitaovana"]
+};
+let attempt=0,expiresTimer;
+const words=()=>deviceWords[$("deviceLang").value]||deviceWords.en;
+function stopCheck(message=""){
+ attempt++;$("stopCheck").hidden=true;$("checkMessage").textContent=message;
+}
+function freshContact(agent,now){
+ const age=now-Date.parse(agent.lastSeenAt);
+ return agent.connected===true&&Number.isFinite(age)&&age>=0&&age<90000;
+}
+function expireContacts(){
+ const now=Date.now();
+ let remaining=Infinity;
+ for(const a of dashboardAgents){
+  const live=a.connected&&navigator.onLine!==false&&now>=a.received&&now<a.expiry;
+  a.connected=Boolean(live);
+  a.indicator.className=live?"pill ok liveContact":"pill warn";
+  a.indicator.textContent=live?words()[0]:"Offline";
+  if(live)remaining=Math.min(remaining,a.expiry-now);
+ }
+ clearTimeout(expiresTimer);
+ if(Number.isFinite(remaining))expiresTimer=setTimeout(expireContacts,remaining);
+ renderDashboardSummary();
+}
+async function reconnectDevice(agent){
+ const ticket=++attempt,epoch=jobSessionEpoch,until=Date.now()+45000;
+ const baseline=Date.parse(agent.lastSeenAt)||0;
+ $("stopCheck").hidden=false;
+ $("checkMessage").textContent=agent.name+" · "+words()[1];
+ for(let i=0;i<10&&Date.now()<until;i++){
+  if(ticket!==attempt||!signedIn||epoch!==jobSessionEpoch)return;
+  const refreshed=await refreshAgents();
+  if(ticket!==attempt||!signedIn||epoch!==jobSessionEpoch)return;
+  if(refreshed){
+   const current=dashboardAgents.find(a=>a.agentId===agent.agentId);
+   if(!current)return stopCheck(words()[8]);
+   if(current.connected&&Date.parse(current.lastSeenAt)>baseline)return stopCheck(current.name+" · "+words()[3]);
+  }
+  await new Promise(resolve=>setTimeout(resolve,5000));
+ }
+ if(ticket===attempt&&epoch===jobSessionEpoch)stopCheck(words()[2]);
+}
+$("stopCheck").onclick=()=>stopCheck();
+$("deviceLang").onchange=()=>{
+ $("deviceHelp").textContent=words()[5];$("stopCheck").textContent=words()[4];
+ $("pairedHeading").textContent=words()[6];$("refreshAgents").textContent=words()[7];
+ expireContacts();
+};
+$("deviceLang").value=["mg","fr"].includes(navigator.language?.slice(0,2))?navigator.language.slice(0,2):"en";
+$("deviceLang").onchange();
+window.addEventListener("offline",expireContacts);
+window.addEventListener("online",()=>void refreshDashboard(true));
+document.addEventListener("visibilitychange",expireContacts);
 async function refreshAgents(){
  if(!signedIn||agentsRefreshing)return false;
  agentsRefreshing=true;const epoch=jobSessionEpoch;
  try{
-  const d=await api("/api/agent/list");
+  const received=Date.now(),d=await api("/api/agent/list");
   if(!signedIn||epoch!==jobSessionEpoch)return false;
   dashboardAgents=Array.isArray(d.agents)?d.agents:[];
   dashboardAgentsReady=true;
@@ -322,18 +382,24 @@ async function refreshAgents(){
   for(const agent of dashboardAgents){
    const row=document.createElement("div");row.className="agent";
    const title=document.createElement("strong");title.textContent=agent.name+" ";
-   const state=document.createElement("span");state.className="pill";state.textContent=agent.connected?"Connected (recent heartbeat)":"Offline / may be reconnecting";state.className="pill "+(agent.connected?"ok":"warn");
+   const state=document.createElement("span");agent.indicator=state;
+   agent.received=received;
+   agent.connected=freshContact(agent,d.serverTime);
+   agent.expiry=received+90000-(d.serverTime-Date.parse(agent.lastSeenAt));
+   const reconnect=document.createElement("button");reconnect.className="btn";reconnect.textContent="Reconnect";
+   reconnect.onclick=()=>void reconnectDevice(agent);
+   const actions=document.createElement("div");actions.className="deviceActions";
    const meta=document.createElement("div");meta.className="label";meta.textContent="Agent ID: "+agent.agentId+" · Last seen: "+(agent.lastSeenAt?new Date(agent.lastSeenAt).toLocaleString():"never");
    const revoke=document.createElement("button");revoke.className="btn danger";revoke.textContent="Revoke";revoke.onclick=async()=>{
     if(!confirm("Revoke this agent and cancel its queued jobs?"))return;
     revoke.disabled=true;try{await api("/api/agent/revoke","POST",{agentId:agent.agentId});await refreshAgents();}catch(e){$("agentsStatus").textContent=e.message;revoke.disabled=false;}
    };
-   row.append(title,state,meta,revoke);$("agents").append(row);
+   actions.append(reconnect,revoke);row.append(title,state,meta,actions);$("agents").append(row);
   }
-  renderDashboardSummary();
+  expireContacts();
   return true;
  }catch(e){
-  if(epoch===jobSessionEpoch){dashboardAgentsReady=false;renderDashboardSummary();$("agentsStatus").textContent=e.message;$("agentsStatus").className="status err";}
+  if(epoch===jobSessionEpoch){dashboardAgentsReady=false;for(const a of dashboardAgents)a.connected=false;expireContacts();$("agentsStatus").textContent=e.message;$("agentsStatus").className="status err";}
   return false;
  }finally{agentsRefreshing=false;}
 }

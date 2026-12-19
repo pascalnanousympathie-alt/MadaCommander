@@ -427,6 +427,7 @@ async function main() {
             throw new RuntimeBlocked("Local pairing changed. Stop and inspect configuration.");
           config.projects=fresh.projects;
           await heartbeat(config);
+          await rt.set("connected",true);
         },
         poll:async()=>{
           if(!pending){
@@ -472,3 +473,4 @@ main().catch(error => {
   console.error("Mada Commander agent:", error.message || "failed");
   process.exitCode = 1;
 });
+

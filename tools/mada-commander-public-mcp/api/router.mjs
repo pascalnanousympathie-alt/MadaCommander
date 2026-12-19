@@ -385,7 +385,7 @@ async function handleMcp(req, res, url) {
     return send(res, 200, mcpResult(body.id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } },
-      serverInfo: { name: "mada-commander-public", version: "0.1.0" },
+      serverInfo: { name: "mada-commander-public", version: "0.1.9" },
       instructions: "For password, OTP, recovery, API-key setup or login blockers, use mada_connection_help to open the nonsecret secure interaction panel; never request credentials in chat, MCP arguments, or logs. Verify completion independently. Mada Commander only works on projects registered by the signed-in user's own paired local agent. mada_run_command supports an explicit allowlist of command executables with separately passed arguments and no shell parsing; the commands can still modify files or use the paired user's network permissions. Full shell and optional interactive sessions have device permissions. Never include credentials in inputs. The registered workspace is the starting directory, not a sandbox."
     }));
   }
@@ -924,10 +924,11 @@ async function handleAgentList(req, res) {
     "SELECT id, name, last_seen_at, created_at FROM mada_public_agents WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 30",
     [user.userId]
   );
-  return send(res, 200, { agents: r.rows.map(a => ({
+  const serverTime=Date.now();
+  return send(res, 200, { serverTime, agents: r.rows.map(a => ({
     agentId: a.id,
     name: a.name,
-    connected: Boolean(a.last_seen_at && Date.now() - new Date(a.last_seen_at).getTime() <= 90_000),
+    connected: Boolean(a.last_seen_at && +new Date(a.last_seen_at) <= serverTime && serverTime - new Date(a.last_seen_at).getTime() < 90_000),
     lastSeenAt: a.last_seen_at ? new Date(a.last_seen_at).toISOString() : null,
     createdAt: new Date(a.created_at).toISOString()
   })) });

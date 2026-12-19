@@ -635,7 +635,7 @@ export async function executePublicTool(name, args, principal) {
       );
       const agents = r.rows.map(a => ({
         name: a.name,
-        connected: Boolean(a.last_seen_at && Date.now() - new Date(a.last_seen_at).getTime() <= 90_000)
+        connected: Boolean(a.last_seen_at && +new Date(a.last_seen_at) <= Date.now() && Date.now() - new Date(a.last_seen_at).getTime() < 90_000)
       }));
       return asResult({ agents }, agents.length ? "Found " + agents.length + " paired agent(s)." : "No agent is paired to this account yet.");
     }
@@ -650,7 +650,7 @@ export async function executePublicTool(name, args, principal) {
         branch: p.branch || "",
         head: p.head || "",
         agentId: p.agent_id,
-        agentConnected: Boolean(p.last_seen_at && Date.now() - new Date(p.last_seen_at).getTime() <= 90_000)
+        agentConnected: Boolean(p.last_seen_at && +new Date(p.last_seen_at) <= Date.now() && Date.now() - new Date(p.last_seen_at).getTime() < 90_000)
       }));
       return asResult({ projects }, projects.length ? "Found " + projects.length + " project(s)." : "No project is registered. Pair your own agent and add a project locally.");
     }
