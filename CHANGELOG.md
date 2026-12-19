@@ -1,5 +1,7 @@
 # Fanovana
 
+2026-12-19 • MC-015. URI vaovao ho an’ny v4.1 mba hampisarahana ny cache amin’ny v4. Mbola mamaly ny URI v4 taloha ny serveur. Tsy miova ny OAuth sy ny alalana.
+
 0.1.9 • 2026-12-19 • MC-011. Dashboard mamorona sy mitety dossier amin’ny workspace nahazoana alalana. Azo ajanona ny profil taloha nefa tsy afindra ny alalany. Ny serveur 0.1.8 mbola tsy mampihatra ireo fanovana ireo.
 
 ## 0.1.9 Preview • 2026-12-19

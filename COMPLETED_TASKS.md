@@ -14,3 +14,6 @@
 |MC-010|VERIFIED|2026-12-19|0.1.9|Preview /api/health manamarina databaseConfigured, schemaReady ary publicBaseConfigured.|
 |MC-011|TESTED|2026-12-19|0.1.9|Dossier dashboard sy routing. tests/web-folders.test.mjs, scripts/test-tenant-isolation.mjs, CI 50468172703.|
 |MC-012|VERIFIED|2026-12-19|0.1.9|Agent vaovao sy serveur 0.1.8. Nifarana soa aman-tsara ny mada_mkdir sy mada_workspace_list tamin’ny chat, voamarina tamin’ny mada_job_status.|
+|MC-013|VERIFIED|2026-12-19|0.1.8|ChatGPT Business Instant. Iframe v4 sy safidy enina niova, Annuler sy Réinitialiser niasa. Jereo TEST_RESULTS.|
+|MC-014|VERIFIED|2026-12-19|0.1.9|Agent avy amin’ny iframe Instant. Lisitra projets 6, node --version succeeded, exit 0.|
+|MC-015|TESTED|2026-12-19|0.1.9|URI panneau v4.1 sy famakiana v4 taloha. tests/connection-http.test.mjs, tests/bridge-session.test.mjs.|

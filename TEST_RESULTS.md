@@ -1,5 +1,13 @@
 # Fitsapana • 2026-12-19
 
+## MC-013 sy MC-014 • ChatGPT Business Instant • 2026-12-19
+
+Production v4. Nohavaozina tao Settings ny tools an’ilay plugin connecté. Rehefa nahazo Tools refreshed dia nampiasaina ny Try in chat sy mada_connection_help irery. Niseho ny iframe Connexion sécurisée. Niova ny toromarika ho an’ny Google, OTP, API key, passkey, coffre local sy récupération. Annuler nanakana ny dingana, Réinitialiser namerina ny safidy voalohany. Tsy nisy secret nampidirina.
+
+Charger mes projets connectés nahazo valiny enina. Taorian’ny fanekena ny baiko node --version dia queued aloha. Vérifier le résultat tamin’ilay job ihany no nahazo succeeded, exit 0, v26.4.0. Tsy nosokafana ny shell interactif. Tsy mbola voaporofo ny Work na ny bokotra Vérifier la session MCP amin’ny Preview v4.1.
+
+Ny andrana taloha etsy ambany dia tantara. MC-013 no sata farany momba ny rendu Instant.
+
 ## 1eabe8c • [CI 50468172703](https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/50468172703)
 
 Nandalo ireo jobs efatra, tests 203/203 ary contrôles 55. Nandalo ny isolation PostgreSQL kaonty roa sy ny opérations dashboard. Naverina teo an-toerana ny tests 12 momba ny dossier, heartbeat, connexion, catalogue ary assistant. Tsy porofon’ny OAuth Google Preview ireo.

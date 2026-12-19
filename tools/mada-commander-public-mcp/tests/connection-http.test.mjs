@@ -52,6 +52,15 @@ test('MCP discovery, resource binding, OAuth scope and two-account isolation', a
   assert.ok(resources.some(x=>x.uri===uri));
   const [app]=(await call('resources/read',{uri})).result.contents;
   assert.equal(app.uri,uri);
+  assert.equal(uri,'ui://mada-commander/secure-interaction-v4-1.html');
+  assert.match(app.text,/id="checkBridge"/);
+  const legacy='ui://mada-commander/secure-interaction-v4.html';
+  assert.deepEqual(resources.map(r=>r.uri),[uri]);
+  const previous=(await call('resources/read',{uri:legacy})).result.contents[0];
+  assert.deepEqual(previous,{...app,uri:legacy});
+  for(const wrong of [legacy+'?x',uri+'#test',null,{}]){
+    assert.equal((await call('resources/read',{uri:wrong})).error.code,-32002);
+  }
   assert.equal(app.mimeType,'text/html;profile=mcp-app');
   assert.equal(app._meta.ui.domain,origin);
   assert.ok(app.text.includes(origin+'/#connect'));

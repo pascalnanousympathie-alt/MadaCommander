@@ -1,5 +1,7 @@
 # Mada Commander • checkpoint 2026-12-19
 
+Instant production v4 VERIFIED MC-013 sy MC-014. Voasedra ny panneau sy ny baiko tao anatiny. Preview v4.1 MC-015 mila fanamarinana anaty client misaraka. CI 50498777340 nandalo tamin’ny checkpoint c025601 talohan’ny v4.1.
+
 ## 0.1.9 • 19 Desambra 2026
 
 Agent 0.1.9 napetraka sy naverina tamin’ny runit. Worker iray. Mbola 0.1.8 ny serveur production ary mbola mampiseho ny profil taloha. Kaody Preview 1eabe8c, CI 50468172703. Atombohy amin’ny MC-101. Aza averina ny installation raha tsy misy fiovana na regression.

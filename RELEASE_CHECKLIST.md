@@ -4,7 +4,8 @@
 - [x] MC-008. Guide officiel sy session web production.
 - [x] MC-009 sy MC-010. Installation, restart service, DB sy schema Preview.
 - [ ] MC-101. Configuration Preview mitokana sy kaonty andrana roa.
-- [ ] MC-102. Catalogue rescan sy panneau intégré tena hita tao Work sy Instant.
+- [x] MC-013 sy MC-014. Catalogue rescan sy iframe Instant v4, safidy sy commande vita.
+- [ ] MC-102. Work sy Preview v4.1, fanamarinana session sy reprise.
 - [ ] MC-103, MC-104. Fitsapana amin’ny fitaovana tena izy, terminal voaaro, fanakatonana, timeout ary annulation.
 - [ ] MC-105. Fampiasana tsy mila fahalalana ara-teknika, import GitHub tena izy ary fiteny telo manontolo.
 - [ ] MC-106. Identity vérifiée, domaine sy challenge portal, compte démo misy angona andrana, fanamarinana ny fanambarana momba ny privacy, conditions, support, logos, metadata ary permissions isaky ny outil. Saraho ny profil public sy ny fonctions privées. Aza mampiditra accès administrateur, terminal na secret amin’ny démo.

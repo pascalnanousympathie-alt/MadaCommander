@@ -2,7 +2,9 @@ import {terminalPortalHtml,installTerminalPortal,parseTerminalLine} from "./term
 import { PORTAL_COMMANDS, commandPortalHtml, installCommandPortal, parsePortalCommand, parsePortalDirectory } from "./command-portal.mjs";
 // Public static UI; never receive or relay a credential.
 // Command actions are explicit user interactions using existing authorized MCP tools.
-export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v4.html";
+// Keep old saved conversations readable. Advertise only the current template.
+export const PREVIOUS_HANDOFF_URI = "ui://mada-commander/secure-interaction-v4.html";
+export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v4-1.html";
 export const HANDOFF_MIME = "text/html;profile=mcp-app";
 const MADA = "https://mada-commander-public-mcp.vercel.app/";
 export const DESTINATIONS = Object.freeze({
@@ -169,7 +171,7 @@ function browserMain(standalone,destinations,resolve,installPortal,commands,pars
   render();
   if(standalone)return;
   installPortal(el,rpc,()=>host,commands,parse,parseDirectory,installTerminal,parseLine,()=>{closed=false;service.value="current";method.value="local";service.disabled=method.disabled=done.disabled=false;render();if(typeof method.focus==="function")method.focus();});
-  if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"4.0.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
+  if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"4.1.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
     if(!r||r.protocolVersion!=="2026-01-26")return;
     host=r.hostCapabilities||{};
     window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/initialized",params:{}},"*");
@@ -219,9 +221,10 @@ details{margin-top:18px;border-top:1px solid #c1d0dc;padding-top:15px}summary{cu
 ${standalone?'<button type="button" id="verify" hidden>Vérifier ma session Mada</button><p id="session" role="status"></p>':'<button type="button" id="checkBridge">Vérifier la session MCP</button><details><summary>Commandes et terminal · sans secrets</summary>'+commandPortalHtml()+terminalPortalHtml()+'</details>'}
 </main><script>${script}</script></body></html>`;
 }
-export function handoffResource(origin=new URL(MADA).origin){
+export function handoffResource(origin=new URL(MADA).origin,uri=HANDOFF_URI){
+  if(uri!==HANDOFF_URI && uri!==PREVIOUS_HANDOFF_URI)throw new TypeError("Unknown panel URI");
   const destinations=forOrigin(origin);
-  return {contents:[{uri:HANDOFF_URI,mimeType:HANDOFF_MIME,text:renderPanel(false,destinations),_meta:{
+  return {contents:[{uri,mimeType:HANDOFF_MIME,text:renderPanel(false,destinations),_meta:{
     ui:{domain:origin,prefersBorder:true,csp:{connectDomains:[],resourceDomains:[],frameDomains:[]}},
     "openai/widgetCSP":{redirect_domains:[...new Set(Object.values(destinations).flatMap(row=>Object.values(row).map(v=>new URL(v).origin)))]},
     "openai/widgetDescription":"Choose a nonsecret authentication method or explicitly confirm a nonsecret command in a locally opted-in terminal session. No secrets are accepted; execution status comes from the existing authorized job tools."

@@ -1,5 +1,13 @@
 # Fampiasana sy fanarenana
 
+## Raha rohy ihany no hita ao ChatGPT
+
+1. Ao Settings → Plugins, fidio ny Mada Commander mifandray amin’ny kaontinao. Raha misy anarana mitovitovy, zahao ny Connected accounts sy ny URL faranana /mcp. Aza manao Disconnect na mamafa pairing.
+2. Raha mpitantana ianao dia tsindrio Refresh tools ary andraso ny Tools refreshed. Ao View details fidio Try in chat.
+3. Alefaso irery ny fangatahana « Asehoy ao amin’ity chat ity ny panneau interactif mada_connection_help amin’ny {}. Aza mandefa baiko. »
+4. Andraso ny Connexion sécurisée. Safidio Mada Commander, avy eo ny dingana ilaina. Ao amin’ny fournisseur ihany no idiranao. Raha tsy misy iframe, ampiasao ny guide web etsy ambany ary raketo ny client sy kinova.
+5. Ao Commandes et terminal, Charger mes projets connectés no fitsapana famakiana. Raha efa queued ny baiko dia Vérifier le résultat ihany no tsindriana. Aza averina alefa ilay baiko.
+
 ## Agent tokana • 0.1.9
 
 Aorian’ny reboot dia hamarino fa worker iray sy heartbeat vaovao no hita, ary mandeha ny fitetezana ny workspace. Aza averina alefa ny Stable. Raha manafina ilay profil diso ny routing dia miverena amin’ny déploiement teo aloha voamarina. Aza fafana ny pairing na averina mandeha ho azy ny asa tapaka.

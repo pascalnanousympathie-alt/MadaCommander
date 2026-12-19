@@ -1,5 +1,7 @@
 # Déploiement • 2026-12-19
 
+MC-013 sy MC-014 • Instant v4 voamarina tamin’ny serveur production 0.1.8 sy agent 0.1.9. V4.1 natao ho an’ny Preview ihany. Ny build etsy ambany no fototra talohan’ny fanovana URI.
+
 |Sehatra|Kinova sy kaody|Vokatra|
 |---|---|---|
 |Production|0.1.8 • f624a5311cede2493a9c4adae075dbbb553100f2|[Service](https://mada-commander-public-mcp.vercel.app) ready. Tsy voamarina ny domaine OpenAI. Tsy niova ny alias. Voatahiry ny MADA_AGENT_ROUTING ho an’ny build manaraka.|
