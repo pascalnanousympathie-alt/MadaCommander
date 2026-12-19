@@ -1,0 +1,163 @@
+name: Android 8.1 browser preview
+on:
+  push:
+    branches: [preview/agent-contact-projects-019]
+    paths: [.github/workflows/mada-android-preview.yml]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Start disposable Android 8.1 device and check visible browser intent
+        working-directory: tools/mada-commander-public-mcp
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          img='system-images;android-27;google_apis;x86'
+          install_sdk() {
+            for try in 1 2 3; do
+              if sdkmanager "$1" </dev/null; then return 0; fi
+              sleep 3
+            done
+            return 1
+          }
+          if ! command -v emulator; then install_sdk emulator; fi
+          install_sdk "$img"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/mada-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n mada27 -k "$img" -d pixel -p "$ANDROID_AVD_HOME/mada27.avd" <<< no
+          if [[ ! -f "$ANDROID_AVD_HOME/mada27.ini" ]]; then
+            test -f "$ANDROID_AVD_HOME/mada27.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-27\n' "$ANDROID_AVD_HOME/mada27.avd" > "$ANDROID_AVD_HOME/mada27.ini"
+          fi
+          emulator -list-avds | grep -Fx mada27
+          mkdir -p "$HOME/.android"
+          adb start-server
+          # On a disposable hosted VM only, limit KVM access to this job's runner.
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]] && command -v setfacl >/dev/null; then
+            sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          mode=auto
+          if [[ ! -w /dev/kvm ]]; then mode=off; export ANDROID_I_WANT_MY_TCG=yes; fi
+          echo "AVD acceleration $mode"
+          cfg="$ANDROID_AVD_HOME/mada27.avd/config.ini"
+          sed -i -E '/^hw.lcd.(width|height|density) *=|^showDeviceFrame *=|^skin.(name|path) *=/d' "$cfg"
+          printf 'hw.lcd.width=480\nhw.lcd.height=800\nhw.lcd.density=160\nshowDeviceFrame=no\nskin.name=480x800\n' >> "$cfg"
+          "$ANDROID_HOME/emulator/emulator" -avd mada27 -cores 2 -no-metrics -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel "$mode" > /tmp/avd.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb emu kill >/dev/null 2>&1 || true' EXIT
+          for i in {1..140}; do
+            if ! kill -0 "$pid"; then tail -20 /tmp/avd.log; exit 1; fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 4
+          done
+          adb shell getprop ro.build.version.release
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 27
+          sleep 20
+          adb shell input keyevent 82
+          adb shell wm size
+          adb shell getprop sys.boot_completed
+          adb shell pm list packages | grep -Ei 'browser|chrome|webview' || true
+          if [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 27 ]]; then
+            (
+              cd "$(mktemp -d)"
+              bt=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+              export PATH="$(dirname "$bt"):$PATH"
+              jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+              cat > AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.mada.qa">
+           <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="27"/>
+           <application android:label="Mada QA">
+            <activity android:name=".Demo" android:exported="true">
+             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="example.org"/></intent-filter>
+            </activity>
+           </application>
+          </manifest>
+          XML
+              cat > Demo.java <<'JAVA'
+          package org.mada.qa;
+          public class Demo extends android.app.Activity {
+           @Override protected void onCreate(android.os.Bundle state){
+            super.onCreate(state);
+            if(!"https://example.org/".equals(getIntent().getDataString())){finish();return;}
+            android.webkit.WebView v=new android.webkit.WebView(this);
+            v.layout(0,0,390,600);
+            v.setWebViewClient(new android.webkit.WebViewClient(){
+             @Override public void onPageFinished(android.webkit.WebView view,String url){
+              if("Mada QA".equals(view.getTitle())) {
+               android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(390,600,android.graphics.Bitmap.Config.ARGB_8888);
+               view.draw(new android.graphics.Canvas(image));
+               java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+               if(image.compress(android.graphics.Bitmap.CompressFormat.PNG,90,out))android.util.Log.i("MadaCheck","OFFSCREEN_TITLE_AND_PNG "+out.size());
+               image.recycle();
+               setContentView(view);
+               android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK");
+              }
+             }
+            });
+            v.loadData("<title>Mada QA</title><h1>Local Android QA</h1>","text/html","UTF-8");
+           }
+          }
+          JAVA
+              aapt2 link -I "$jar" --manifest AndroidManifest.xml -o base.apk
+              javac -source 8 -target 8 -classpath "$jar" -d . Demo.java
+              d8 --min-api 26 --lib "$jar" org/mada/qa/*.class
+              zip -q base.apk classes.dex
+              zipalign 4 base.apk aligned.apk
+              keytool -genkeypair -alias test -keystore test.jks -storepass android -keypass android -keyalg RSA -dname CN=Test -validity 1
+              apksigner sign --ks test.jks --ks-pass pass:android --out qa.apk aligned.apk
+              adb install qa.apk
+            )
+          fi
+          node --input-type=module <<'JS'
+          import {visibleArgs} from "./lib/browser-modes.mjs";
+          import {execFileSync as exec} from "node:child_process";
+          import assert from "node:assert/strict";
+          const adb=(...a)=>exec("adb",a,{encoding:"utf8",timeout:20000}).trim();
+          const pkg="com.android.chrome";
+          const installed=adb("shell","pm","list","packages").split(/\s+/).includes("package:"+pkg);
+          const args=visibleArgs("example",pkg);
+          if(!installed) {
+            console.log("Offline WebView fixture, Chrome package not installed");
+            args[args.length-1]="org.mada.qa";
+          }
+          async function waitForFocus(expected){
+            let focus="";
+            for(let i=0;i<30;i++){
+              await new Promise(resolve=>setTimeout(resolve,3000));
+              focus=adb("shell","dumpsys","window","windows").split("\n").find(v=>v.includes("mCurrentFocus="))||"";
+              if(/Application Not Responding/.test(focus)){
+                let xml="";
+                try{xml=exec("adb",["shell","uiautomator","dump","/dev/tty"],{encoding:"utf8",timeout:9000})}catch{continue}
+                const wait=xml.match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i);
+                if(wait)adb("shell","input","tap",String((+wait[1]+ +wait[3])>>1),String((+wait[2]+ +wait[4])>>1));
+              } else if(expected.test(focus))return focus;
+            }
+            console.log(focus);throw Error("Foreground not confirmed");
+          }
+          adb("shell","am","start","-a","android.intent.action.VIEW","-d","https://example.org/","-p","org.mada.qa");
+
+          for(let i=0;i<30;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("LOCAL_WEBVIEW_OK"))break;
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          const evidence=adb("logcat","-d","-s","MadaCheck:I");
+          console.log(evidence);assert.match(evidence,/OFFSCREEN_TITLE_AND_PNG [1-9]/);
+          console.log(await waitForFocus(/org\.mada\.qa/));
+          const result=adb("shell","am",...args);
+          assert.match(result,/Starting: Intent/);
+          assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
+          const focus=await waitForFocus(installed?/com\.android\.chrome/:/org\.mada\.qa/);
+          console.log(focus);
+          assert.match(focus,installed?/com\.android\.chrome/:/org\.mada\.qa/i);
+          if(!installed)assert.match(adb("logcat","-d","-s","MadaCheck:I"),/LOCAL_WEBVIEW_OK/);
+          const png=exec("adb",["exec-out","screencap","-p"],{maxBuffer:8000000});
+          assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+          console.log("Android foreground and PNG verified",png.length,"bytes. Page content not asserted.");
+          JS

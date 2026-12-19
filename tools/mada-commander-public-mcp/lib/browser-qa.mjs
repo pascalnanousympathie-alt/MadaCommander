@@ -1,3 +1,4 @@
+import {deviceReady,diagnose,visible,cloud} from "./browser-modes.mjs";
 import fs from "node:fs/promises";
 import {constants} from "node:fs";
 import os from "node:os";
@@ -24,6 +25,10 @@ async function executable(){
  fail("Local Chromium executable unavailable");
 }
 async function snapshot(project,a){
+ if(a.entryFile==="@demo"){
+  const body=Buffer.from('<!doctype html><meta charset="UTF-8"><title>Mada QA</title><label>Sample <input id="sample" autocomplete="off"></label><button id="test" onclick="document.querySelector(\'output\').textContent=1">Test</button><output>0</output>');
+  return {entry:"/index.html",files:new Map([["/index.html",{mime:MIME.get(".html"),body}]]),bytes:body.length,excluded:0};
+ }
  const tree=await scanTree(project,a.directory);
  if(tree.truncated)fail("Preview directory inventory incomplete; select a smaller directory");
  const base=a.directory==="."?"":a.directory+"/";
@@ -152,7 +157,7 @@ async function metrics(s,width,height){
  await s.pipe.send("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false},s.tab);
  s.width=width;s.height=height;
 }
-function sessionStatus(id,s){return {sessionId:id,browser:safe(s.product,80),viewport:{width:s.width,height:s.height},files:s.snapshot.files.size,bytes:s.snapshot.bytes,excluded:s.snapshot.excluded,scripts:s.scripts,expiresAt:new Date(s.expiresAt).toISOString(),privateProfile:true};}
+function sessionStatus(id,s){return {mode:"headless",sessionId:id,browser:safe(s.product,80),viewport:{width:s.width,height:s.height},files:s.snapshot.files.size,bytes:s.snapshot.bytes,excluded:s.snapshot.excluded,scripts:s.scripts,expiresAt:new Date(s.expiresAt).toISOString(),privateProfile:true};}
 async function start(project,owner,a){
  enabled();if(sessions.size>=1)fail("Private browser QA capacity reached");
  const id=randomUUID(),s={owner,busy:true,dir:null,network:[],networkTruncated:false,console:{},exceptions:0,externalBlocked:0,scripts:a.enableLocalJs};
@@ -162,7 +167,7 @@ async function start(project,owner,a){
   // Chromium creates its own private singleton socket directory. A deeply
   // nested TMPDIR can exceed the Unix socket address limit on Android.
   const temporaryBase=os.tmpdir();
-  const command=await executable(),env={PATH:process.env.PATH,HOME:s.dir,TMPDIR:temporaryBase,TMP:temporaryBase,TEMP:temporaryBase,XDG_CONFIG_HOME:s.dir,LANG:"C",LC_ALL:"C"};
+  const command=await executable();await deviceReady(command);const env={PATH:process.env.PATH,HOME:s.dir,TMPDIR:temporaryBase,TMP:temporaryBase,TEMP:temporaryBase,XDG_CONFIG_HOME:s.dir,LANG:"C",LC_ALL:"C"};
   for(const k of ["PREFIX","LD_LIBRARY_PATH","ANDROID_ROOT","ANDROID_DATA","SystemRoot","WINDIR"])if(process.env[k])env[k]=process.env[k];
   // A private pipe avoids exposing a debugging port or attaching to the user's existing browser.
   s.child=spawn(command,["--headless=new","--remote-debugging-pipe","--user-data-dir="+path.join(s.dir,"profile"),"--no-first-run","--no-default-browser-check","--disable-background-networking","--disable-component-update","--disable-sync","--disable-extensions","--disable-default-apps","--disable-gpu","--disable-dev-shm-usage","--host-resolver-rules=MAP * ~NOTFOUND","about:blank"],{cwd:s.dir,env,shell:false,windowsHide:true,stdio:["ignore","ignore","pipe","pipe","pipe"]});
@@ -235,8 +240,19 @@ async function screenshot(project,s,name){
  return {...await binaryChecksum(project,name),width:s.width,height:s.height,privatePreview:true};
 }
 export async function runBrowser(project,owner,op,a){
+ if(op==="browser_preview_start"){
+  const mode=a.mode??"headless";
+  if(mode==="probe")return diagnose(executable);
+  if(mode==="visible"||mode==="cloud"){
+   if(a.confirmed!==true||!a.site||a.entryFile!=="@demo"||a.directory!=="."||a.enableLocalJs)fail("Confirm the public-only browser request");
+   return mode==="visible"?visible(a.site):cloud.start(owner,a.site);
+  }
+  if(!["auto","headless"].includes(mode)||a.site!==undefined)fail("Local QA only; choose an external mode explicitly");
+  return start(project,owner,a);
+ }
+ const remote=await cloud.operation(owner,a.sessionId,op);
+ if(remote)return remote;
  enabled();
- if(op==="browser_preview_start")return start(project,owner,a);
  const id=a.sessionId,s=own(id,owner);s.busy=true;
  try{
   switch(op){
@@ -278,3 +294,4 @@ export async function runBrowser(project,owner,op,a){
   }
  }finally{if(sessions.get(id)===s){s.busy=false;touch(id,s);}}
 }
+

@@ -130,7 +130,7 @@ export const extraTools = Object.entries(operations).map(([key, [description, fi
     inputSchema: {
       type: "object",
       properties,
-      required: Object.keys(properties),
+      required: Object.keys(properties).filter(k=>key!=="browser_preview_start"||!["mode","site","confirmed"].includes(k)),
       additionalProperties: false,
     },
     outputSchema: account
@@ -150,7 +150,7 @@ export const extraTools = Object.entries(operations).map(([key, [description, fi
     annotations: {
       readOnlyHint: account,
       destructiveHint: ["write", "external"].includes(kind),
-      openWorldHint: kind === "external",
+      openWorldHint: kind === "external" || ["browser_preview_status","browser_preview_close","browser_snapshot"].includes(key),
     },
   };
 });
@@ -167,6 +167,7 @@ function valid(v, s) {
   if (s.type === "boolean") return typeof v === "boolean";
   return (
     typeof v === "string" &&
+    (!s.enum || s.enum.includes(v)) &&
     !v.includes("\0") &&
     v.length >= s.minLength &&
     v.length <= s.maxLength &&
@@ -188,7 +189,8 @@ export function validateExtra(name, args, local = false) {
     ([k]) => !local || !["projectId", "agentId"].includes(k),
   );
   return (
-    Object.keys(args).length === fields.length &&
-    fields.every(([k, s]) => Object.hasOwn(args, k) && valid(args[k], s))
+    Object.keys(args).every(k=>fields.some(([key])=>key===k)) &&
+    fields.every(([k,s])=>Object.hasOwn(args,k)?valid(args[k],s):!tool.inputSchema.required.includes(k))
   );
 }
+

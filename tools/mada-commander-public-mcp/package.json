@@ -1,6 +1,6 @@
 {
   "name": "mada-commander-public-mcp",
-  "version": "0.1.8",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "Isolated least-privilege public MCP service for Mada Commander; it never imports the private Termux Commander.",

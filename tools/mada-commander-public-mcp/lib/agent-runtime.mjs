@@ -121,7 +121,9 @@ export async function runtimeInfo(dir){
  const l=await readLock(dir),sup=await readLock(dir,"supervisor");
  const state=await readPrivate(path.join(dir,"runtime.json"));
  const recovery=await readPrivate(path.join(dir,"job-journal.json"));
- return {running:Boolean(l?.alive),supervised:Boolean(sup?.alive),state:l?.alive&&state?.nonce!==l.nonce?"starting":l?.alive&&states.has(state?.state)?state.state:state?.state==="revoked"||state?.state==="blocked"?state.state:"offline",
+ const age=Date.now()-Date.parse(state?.updatedAt);
+ const reported=state?.state==="connected"&&!(age>=0&&age<90000)?"reconnecting":state?.state;
+ return {running:Boolean(l?.alive),supervised:Boolean(sup?.alive),state:l?.alive&&state?.nonce!==l.nonce?"starting":l?.alive&&states.has(state?.state)?reported:state?.state==="revoked"||state?.state==="blocked"?state.state:"offline",
   updatedAt:typeof state?.updatedAt==="string"?state.updatedAt:null,
   events:Array.isArray(state?.events)?state.events.filter(e=>states.has(e?.state)&&typeof e.at==="string").map(({state,at})=>({state,at})).slice(-50):[],
   recoveryPending:Boolean(recovery),pendingJobId:recovery&&uuid.test(recovery.jobId)?recovery.jobId:null};
@@ -130,11 +132,12 @@ export async function createRuntime(dir,owner){
  const file=path.join(dir,"runtime.json"),old=await readPrivate(file);
  let events=Array.isArray(old?.events)?old.events.filter(e=>states.has(e?.state)&&typeof e.at==="string").map(({state,at})=>({state,at})).slice(-49):[];
  let state=null,tail=Promise.resolve();
- return {set(next){
+ return {set(next,heartbeat=false){
   if(!states.has(next))throw Error("Invalid runtime state");
-  if(state===next)return tail;
+  const changed=state!==next;
+  if(!changed&&!(heartbeat&&next==="connected"))return tail;
   state=next;const at=new Date().toISOString();
-  events=[...events,{state:next,at}].slice(-50);
+  if(changed)events=[...events,{state:next,at}].slice(-50);
   const snapshot={nonce:owner.nonce,state,updatedAt:at,events:[...events]};
   tail=tail.then(()=>writePrivate(file,snapshot));return tail;
  }};
@@ -227,3 +230,4 @@ export async function supervise(dir,script,{runChild,wait=delay}={}){
   return 0;
  }finally{clearInterval(timer);process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);await lease.release();}
 }
+

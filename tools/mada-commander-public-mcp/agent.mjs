@@ -11,7 +11,7 @@ import { agentDoctor, readToolCatalogue } from "./lib/agent-doctor.mjs";
 import { AgentRequestError, retryAfter, retryable, runAgentConnection, reconcileExactJob } from "./lib/agent-connection.mjs";
 import {RuntimeBlocked,privateDirectory,readPrivate,writePrivate,acquireLock,readLock,requestStop,stopRequested,runtimeInfo,createRuntime,jobJournal,resources,supervise} from "./lib/agent-runtime.mjs";
 import {manageStartup} from "./lib/agent-startup.mjs";
-import {prepareGeneralWorkspace} from "./lib/general-workspace.mjs";
+import {prepareGeneralWorkspace,manageProjects} from "./lib/general-workspace.mjs";
 import {checkRelease,stageRelease,autoCheckRelease,installRelease} from "./lib/agent-release.mjs";
 import { workspaceList, workspaceRead, workspaceWrite, runApprovedTask, runCommand, runShellCommand, operaStatus, operaTabs, operaNavigate, operaAction, mcpIntegrationCatalog, mcpIntegrationTools, mcpIntegrationCall } from "./lib/agent-operations.mjs";
 
@@ -30,6 +30,7 @@ function usage() {
     "  mada-commander pair <https-origin>  (paste code into hidden prompt)\n" +
     "  mada-commander doctor | tools [tool-name]\n" +
     "  mada-commander project-add <id> <label> <absolute-project-path>\n" +
+    "  mada-commander projects (local project assistant)\n" +
     "  mada-commander workspace-init (general workspace, no Git repository required)\n" +
     "  mada-commander project-list\n" +
     "  mada-commander connect | run [--once] | supervise\n" +
@@ -198,6 +199,7 @@ async function runDiagnostic(profile, project) {
 async function heartbeat(config) {
   const projects = [];
   for (const p of (config.projects || []).slice(0, 40)) {
+    if(p.archived){projects.push({projectId:p.projectId,label:("[Archived] "+p.label).slice(0,80),branch:"",head:""});continue;}
     projects.push(await collectProjectSummary(p).catch(() => ({ projectId: p.projectId, label: p.label, branch: "", head: "" })));
   }
   await api(config.serverBaseUrl, "/api/agent/heartbeat", config.agentToken, { projects });
@@ -214,7 +216,7 @@ async function claimAndExecute(config,journal) {
   // Resolve project aliases locally. The public server cannot pass arbitrary paths or commands.
   const project = (config.projects || []).find(p => p.projectId === job.projectId);
   let status = "failed", result = null;
-  if (project && (ALLOWED_PROFILES.has(job.profile) || ALLOWED_OPERATIONS.has(job.profile))) {
+  if (project && !project.archived && (ALLOWED_PROFILES.has(job.profile) || ALLOWED_OPERATIONS.has(job.profile))) {
     try {
       const request = job.request && typeof job.request === "object" && !Array.isArray(job.request) ? job.request : {};
       if (ALLOWED_PROFILES.has(job.profile)) result = await runDiagnostic(job.profile, project);
@@ -262,7 +264,17 @@ async function pair(baseArg, code, nameArg) {
   await writeConfig(config);
   console.log("Paired successfully. Agent ID: " + config.agentId);
   console.log("Token saved locally with owner-only permissions; it was not printed.");
-  console.log("Add project aliases, then run: mada-commander run (or node agent.mjs run in a source checkout).");
+  try{
+    await fs.lstat(path.join(HOME,"MadaWorkspace"));
+    console.log("Existing folder preserved. Run mada-commander projects to authorize a workspace.");
+  }catch(e){
+    if(e.code==="ENOENT"){
+      const workspace=await prepareGeneralWorkspace(HOME,[]);
+      config.projects=workspace.projects;
+      await writeConfig(config);
+    }
+  }
+  console.log("Manage projects with mada-commander projects. Start with mada-commander run.");
 }
 
 async function initMcpIntegrationConfig() {
@@ -315,6 +327,10 @@ async function main() {
   if (command === "project-add"){
     const lock=await acquireLock(STATE_DIR,"config");
     try{return await addProject(args[0],args[1],args.slice(2).join(" "));}finally{await lock.release();}
+  }
+  if(command==="projects"){
+    const lock=await acquireLock(STATE_DIR,"config");
+    try{return await manageProjects(HOME,await readConfig(),writeConfig);}finally{await lock.release();}
   }
   if(command==="workspace-init"){
     if(args.length)throw Error("Use workspace-init without arguments.");
@@ -427,6 +443,7 @@ async function main() {
             throw new RuntimeBlocked("Local pairing changed. Stop and inspect configuration.");
           config.projects=fresh.projects;
           await heartbeat(config);
+          await rt.set("connected",true);
         },
         poll:async()=>{
           if(!pending){
@@ -472,3 +489,4 @@ main().catch(error => {
   console.error("Mada Commander agent:", error.message || "failed");
   process.exitCode = 1;
 });
+

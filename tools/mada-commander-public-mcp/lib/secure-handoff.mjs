@@ -1,8 +1,12 @@
+import {browserPanel,installBrowserPanel} from "./browser-panel.mjs";
 import {terminalPortalHtml,installTerminalPortal,parseTerminalLine} from "./terminal-portal.mjs";
 import { PORTAL_COMMANDS, commandPortalHtml, installCommandPortal, parsePortalCommand, parsePortalDirectory } from "./command-portal.mjs";
 // Public static UI; never receive or relay a credential.
 // Command actions are explicit user interactions using existing authorized MCP tools.
-export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v4.html";
+// Keep old saved conversations readable. Advertise only the current template.
+export const PREVIOUS_HANDOFF_URI = "ui://mada-commander/secure-interaction-v4.html";
+export const V41_URI="ui://mada-commander/secure-interaction-v4-1.html";
+export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v4-2.html";
 export const HANDOFF_MIME = "text/html;profile=mcp-app";
 const MADA = "https://mada-commander-public-mcp.vercel.app/";
 export const DESTINATIONS = Object.freeze({
@@ -32,11 +36,11 @@ export function handoffTools(tools){
 export function handoffResourceInfo(){
   return {uri:HANDOFF_URI,name:"Mada Commander — Interaction sécurisée",description:"Nonsecret authentication guidance, official/local handoff and user-confirmed terminal sessions; no credential collection.",mimeType:HANDOFF_MIME};
 }
-function browserMain(standalone,destinations,resolve,installPortal,commands,parse,parseDirectory,installTerminal,parseLine){
+function browserMain(standalone,destinations,resolve,installPortal,commands,parse,parseDirectory,installTerminal,parseLine,installBrowser){
   "use strict";
   const el=id=>document.getElementById(id);
   const service=el("service"),method=el("method"),message=el("message"),target=el("target"),open=el("open"),retry=el("retry"),done=el("done"),cancel=el("cancel"),reset=el("reset");
-  let closed=false,host=null,next=1,revision=0;
+  let parentOrigin=null,closed=false,host=null,next=1,revision=0;
   const guide=el("guide"), verify=el("verify"), session=el("session");
   const localPage=standalone && window.parent===window &&
     window.location.origin===new URL(destinations.mada.portal).origin &&
@@ -51,7 +55,7 @@ function browserMain(standalone,destinations,resolve,installPortal,commands,pars
       const deadline=name==="tools/call"?120000:name==="ui/initialize"?15000:30000;
       const timer=setTimeout(()=>{pending.delete(id);fail(new Error("timeout"));},deadline);
       pending.set(id,{ok,fail,timer});
-      window.parent.postMessage({jsonrpc:"2.0",id,method:name,params},"*");
+      window.parent.postMessage({jsonrpc:"2.0",id,method:name,params},parentOrigin||"*");
     });
   }
   window.addEventListener("message",e=>{
@@ -59,6 +63,8 @@ function browserMain(standalone,destinations,resolve,installPortal,commands,pars
     if(!Object.hasOwn(e.data,"result")&&!Object.hasOwn(e.data,"error"))return;
     const p=pending.get(e.data.id);
     if(!p)return;
+    if(parentOrigin&&e.origin!==parentOrigin)return;
+    if(!parentOrigin&&e.origin&&e.origin!=="null"&&e.origin.startsWith("https://"))parentOrigin=e.origin;
     pending.delete(e.data.id);clearTimeout(p.timer);
     if(e.data.error)p.fail(new Error("host denied"));else p.ok(e.data.result);
   });
@@ -105,6 +111,21 @@ function browserMain(standalone,destinations,resolve,installPortal,commands,pars
       if(!closed&&turn===revision)tell("Ouverture demandée. Terminez l’étape sur le site officiel, puis revenez ici. La connexion n’est pas encore vérifiée.");
     }catch{if(!closed&&turn===revision)tell("Ouverture refusée ou indisponible. Vérifiez l’adresse officielle et ouvrez-la vous-même si souhaité.");}
   }
+  const checkBridge=el("checkBridge");
+  if(!standalone&&checkBridge)checkBridge.addEventListener("click",async()=>{
+    if(closed||checkBridge.disabled)return;
+    const turn=revision;
+    checkBridge.disabled=true;
+    tell("Vérification du connecteur…");
+    try{
+      const r=host!==null?await rpc("tools/call",{name:"mada_agent_status",arguments:{}}):await window.openai.callTool("mada_agent_status",{});
+      const agents=r?.structuredContent?.agents;
+      if(r?.isError||!Array.isArray(agents)||agents.some(a=>typeof a?.connected!=="boolean"))throw Error();
+      if(turn===revision)tell("Session MCP active · "+agents.filter(a=>a.connected).length+" agent(s) en ligne. Les sessions des autres services restent à vérifier.");
+    }catch{
+      if(turn===revision)tell("Session MCP non vérifiée. Vérifiez la connexion de l’application dans ChatGPT.");
+    }finally{checkBridge.disabled=false;}
+  });
   if(verify)verify.addEventListener("click",async()=>{
     if(!localPage||closed||verify.hidden||verify.disabled)return;
     const turn=revision;
@@ -151,14 +172,27 @@ function browserMain(standalone,destinations,resolve,installPortal,commands,pars
   if(standalone)service.value="mada";
   render();
   if(standalone)return;
+  installBrowser(el,async(name,args)=>{
+    const r=host!==null?await rpc("tools/call",{name,arguments:args}):await window.openai.callTool(name,args);
+    if(!r?.structuredContent||r.isError)throw Error("Browser request failed");
+    return r.structuredContent;
+  });
   installPortal(el,rpc,()=>host,commands,parse,parseDirectory,installTerminal,parseLine,()=>{closed=false;service.value="current";method.value="local";service.disabled=method.disabled=done.disabled=false;render();if(typeof method.focus==="function")method.focus();});
-  if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"4.0.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
+  if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"4.2.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
     if(!r||r.protocolVersion!=="2026-01-26")return;
     host=r.hostCapabilities||{};
     window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/initialized",params:{}},"*");
     const resize=()=>window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/size-changed",params:{height:document.documentElement.scrollHeight}},"*");
     resize();if(typeof ResizeObserver==="function")new ResizeObserver(resize).observe(document.body);
   }).catch(()=>{});
+}
+// A credential-free Vercel preview may inherit a different branch's default.
+// Use only the deployment environment, never an incoming Host header.
+// Leave the configured OAuth issuer and authenticated deployments untouched.
+export function panelOrigin(base,env=process.env){
+ if(env.VERCEL_ENV!=="preview"||env.MADA_COMMANDER_DATABASE_URL||env.GOOGLE_OAUTH_CLIENT_ID||env.GOOGLE_OAUTH_CLIENT_SECRET)return base;
+ const host=env.VERCEL_BRANCH_URL;
+ return typeof host==="string"&&/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.vercel\.app$/.test(host)?"https://"+host:base;
 }
 export function handoffHtml(){return renderPanel(false,DESTINATIONS);}
 export function connectionPage(origin){return renderPanel(true,forOrigin(origin));}
@@ -168,7 +202,7 @@ function forOrigin(origin){
   return {...DESTINATIONS,mada:{portal:origin+"/#connect"}};
 }
 function renderPanel(standalone,destinations){
-  const extra=standalone?"":","+installCommandPortal.toString()+","+JSON.stringify(PORTAL_COMMANDS)+","+parsePortalCommand.toString()+","+parsePortalDirectory.toString()+","+installTerminalPortal.toString()+","+parseTerminalLine.toString();
+  const extra=standalone?"":","+installCommandPortal.toString()+","+JSON.stringify(PORTAL_COMMANDS)+","+parsePortalCommand.toString()+","+parsePortalDirectory.toString()+","+installTerminalPortal.toString()+","+parseTerminalLine.toString()+","+installBrowserPanel.toString();
   const script="("+browserMain.toString()+")("+standalone+","+JSON.stringify(destinations)+","+resolveDestination.toString()+extra+");";
   return `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Mada Commander · ${standalone?"Connexion":"Interaction sécurisée"}</title>
@@ -190,13 +224,14 @@ details{margin-top:18px;border-top:1px solid #c1d0dc;padding-top:15px}summary{cu
 </style></head><body><main>
 <div class="brand"><svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 6v6q1 7 9 10 8-3 9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg>MADA COMMANDER</div>
 <h2>Connexion sécurisée</h2><small>Choisissez le service et l’étape. Saisissez vos codes et mots de passe uniquement chez le fournisseur.</small>
-<label for="service">Service</label><select id="service"><option value="current">Service courant / autre</option><option value="mada">Mada Commander</option><option value="google">Google</option><option value="vercel">Vercel</option><option value="github">GitHub</option><option value="openai">OpenAI</option><option value="cloudflare">Cloudflare</option><option value="backblaze">Backblaze</option></select><label for="method">Étape nécessaire</label><select id="method"><option value="login">Connexion — identifiant et mot de passe</option><option value="google">Continuer avec Google</option><option value="otp">OTP / MFA / notification</option><option value="key">API key — configuration externe</option><option value="recovery">Récupération / réinitialisation</option><option value="alternative">Autre méthode / passkey</option><option value="local">Coffre local / saisie secrète sur appareil</option></select><section class="notice"><strong id="guide"></strong><p id="message" role="status" aria-live="polite"></p><p id="target"></p></section><div class="actions"><button type="button" id="open" class="primary" disabled>Ouvrir le site officiel</button><button type="button" id="retry" disabled>Réessayer</button><button type="button" id="done">J’ai terminé</button><button type="button" id="reset">Réinitialiser</button><button type="button" id="cancel">Annuler</button></div><p><small>Vérifiez le domaine et gardez les secrets dans le service officiel. Le bouton « J’ai terminé » ne prouve pas que la connexion a réussi.</small></p>
-${standalone?'<button type="button" id="verify" hidden>Vérifier ma session Mada</button><p id="session" role="status"></p>':'<details><summary>Commandes et terminal · sans secrets</summary>'+commandPortalHtml()+terminalPortalHtml()+'</details>'}
+<label for="service">Service</label><select id="service"><option value="current">Service courant / autre</option><option value="mada">Mada Commander</option><option value="google">Google</option><option value="vercel">Vercel</option><option value="github">GitHub</option><option value="openai">OpenAI</option><option value="cloudflare">Cloudflare</option><option value="backblaze">Backblaze</option></select><label for="method">Étape nécessaire</label><select id="method"><option value="login">Connexion — identifiant et mot de passe</option><option value="google">Continuer avec Google</option><option value="otp">OTP / MFA / notification</option><option value="key">API key — configuration externe</option><option value="recovery">Récupération / réinitialisation</option><option value="alternative">Autre méthode / passkey</option><option value="local">Coffre local / saisie secrète sur appareil</option></select><section class="notice"><strong id="guide"></strong><p id="message" role="status" aria-live="polite"></p><p id="target"></p></section><div class="actions"><button type="button" id="open" class="primary" disabled>Ouvrir le site officiel</button><button type="button" id="retry" disabled>Réessayer</button><button type="button" id="done">J’ai terminé · demander la reprise</button><button type="button" id="reset">Réinitialiser</button><button type="button" id="cancel">Annuler</button></div><p><small>Vérifiez le domaine et gardez les secrets dans le service officiel. Le bouton « J’ai terminé » ne prouve pas que la connexion a réussi.</small></p>
+${standalone?'<button type="button" id="verify" hidden>Vérifier ma session Mada</button><p id="session" role="status"></p>':'<button type="button" id="checkBridge">Vérifier la session MCP</button>'+browserPanel+'<details><summary>Commandes et terminal · sans secrets</summary>'+commandPortalHtml()+terminalPortalHtml()+'</details>'}
 </main><script>${script}</script></body></html>`;
 }
-export function handoffResource(origin=new URL(MADA).origin){
+export function handoffResource(origin=new URL(MADA).origin,uri=HANDOFF_URI){
+  if(uri!==HANDOFF_URI && uri!==PREVIOUS_HANDOFF_URI && uri!==V41_URI)throw new TypeError("Unknown panel URI");
   const destinations=forOrigin(origin);
-  return {contents:[{uri:HANDOFF_URI,mimeType:HANDOFF_MIME,text:renderPanel(false,destinations),_meta:{
+  return {contents:[{uri,mimeType:HANDOFF_MIME,text:renderPanel(false,destinations),_meta:{
     ui:{domain:origin,prefersBorder:true,csp:{connectDomains:[],resourceDomains:[],frameDomains:[]}},
     "openai/widgetCSP":{redirect_domains:[...new Set(Object.values(destinations).flatMap(row=>Object.values(row).map(v=>new URL(v).origin)))]},
     "openai/widgetDescription":"Choose a nonsecret authentication method or explicitly confirm a nonsecret command in a locally opted-in terminal session. No secrets are accepted; execution status comes from the existing authorized job tools."

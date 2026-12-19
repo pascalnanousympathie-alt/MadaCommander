@@ -66,7 +66,10 @@ try{
   const doctor=JSON.parse((await cli("doctor")).stdout);
   assert.equal(doctor.catalogueCount,190);assert.equal(doctor.pairingConfigPresent,true);
   const cat=JSON.parse(await fs.readFile(path.join(installed,"tool-catalog.json"),"utf8"));
-  assert.deepEqual(cat.tools,PUBLIC_TOOLS.map(({name,description,inputSchema,annotations})=>({name,description,inputSchema,annotations})));
+  // Validate each installed generation against its own pinned source, including rollback.
+  const expectedTools=version===old.version?(await import(pathToFileURL(path.join(oldRoot,"lib","tools.mjs")).href)).PUBLIC_TOOLS:PUBLIC_TOOLS;
+  assert.equal(cat.version,version);
+  assert.deepEqual(cat.tools,expectedTools.map(({name,description,inputSchema,annotations})=>({name,description,inputSchema,annotations})));
   assert.equal(await fs.readFile(cfg,"utf8"),config);
   await assert.rejects(()=>fs.stat(path.join(installed,"agent.json")),{code:"ENOENT"});
  };
