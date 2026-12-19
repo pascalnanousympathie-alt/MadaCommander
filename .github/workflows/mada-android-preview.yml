@@ -40,16 +40,11 @@ jobs:
           mkdir -p "$HOME/.android"
           adb start-server
           mode=auto
-          launch=()
-          if [[ ! -w /dev/kvm ]]; then
-            if [[ -c /dev/kvm ]] && getent group kvm >/dev/null && sudo -n -u "$(id -un)" -g kvm test -w /dev/kvm; then
-              launch=(sudo -n -u "$(id -un)" -g kvm env "ANDROID_HOME=$ANDROID_HOME" "ANDROID_SDK_ROOT=$ANDROID_HOME" "ANDROID_USER_HOME=$ANDROID_USER_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "HOME=$HOME" "PATH=$PATH")
-            else
-              mode=off
-              export ANDROID_I_WANT_MY_TCG=yes
-            fi
-          fi
-          "${launch[@]}" "$ANDROID_HOME/emulator/emulator" -avd mada27 -no-metrics -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel "$mode" > /tmp/avd.log 2>&1 &
+          if [[ ! -w /dev/kvm ]]; then mode=off; export ANDROID_I_WANT_MY_TCG=yes; fi
+          cfg="$ANDROID_AVD_HOME/mada27.avd/config.ini"
+          sed -i -E '/^hw.lcd.(width|height|density) *=|^showDeviceFrame *=|^skin.(name|path) *=/d' "$cfg"
+          printf 'hw.lcd.width=480\nhw.lcd.height=800\nhw.lcd.density=160\nshowDeviceFrame=no\nskin.name=480x800\n' >> "$cfg"
+          "$ANDROID_HOME/emulator/emulator" -avd mada27 -cores 2 -no-metrics -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel "$mode" > /tmp/avd.log 2>&1 &
           pid=$!
           trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
           for i in {1..140}; do
@@ -59,9 +54,12 @@ jobs:
           done
           adb shell getprop ro.build.version.release
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 27
+          sleep 25
           adb shell input keyevent 82
+          adb shell wm size
+          adb shell getprop sys.boot_completed
           adb shell pm list packages | grep -Ei 'browser|chrome|webview' || true
-          if ! adb shell pm list packages | grep -Eq '^package:com.android.chrome'; then
+          if [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 27 ]]; then
             (
               cd "$(mktemp -d)"
               bt=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
@@ -84,10 +82,18 @@ jobs:
             super.onCreate(state);
             if(!"https://example.org/".equals(getIntent().getDataString())){finish();return;}
             android.webkit.WebView v=new android.webkit.WebView(this);
-            setContentView(v);
+            v.layout(0,0,390,600);
             v.setWebViewClient(new android.webkit.WebViewClient(){
              @Override public void onPageFinished(android.webkit.WebView view,String url){
-              if("Mada QA".equals(view.getTitle()))android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK");
+              if("Mada QA".equals(view.getTitle())) {
+               android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(390,600,android.graphics.Bitmap.Config.ARGB_8888);
+               view.draw(new android.graphics.Canvas(image));
+               java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+               if(image.compress(android.graphics.Bitmap.CompressFormat.PNG,90,out))android.util.Log.i("MadaCheck","OFFSCREEN_TITLE_AND_PNG "+out.size());
+               image.recycle();
+               setContentView(view);
+               android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK");
+              }
              }
             });
             v.loadData("<title>Mada QA</title><h1>Local Android QA</h1>","text/html","UTF-8");
@@ -116,11 +122,31 @@ jobs:
             console.log("Offline WebView fixture, Chrome package not installed");
             args[args.length-1]="org.mada.qa";
           }
+          async function waitForFocus(expected){
+            let focus="";
+            for(let i=0;i<30;i++){
+              await new Promise(resolve=>setTimeout(resolve,3000));
+              focus=adb("shell","dumpsys","window","windows").split("\n").find(v=>v.includes("mCurrentFocus="))||"";
+              if(/Application Not Responding/.test(focus)){
+                const xml=adb("shell","uiautomator","dump","/dev/tty");
+                const wait=xml.match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i);
+                if(wait)adb("shell","input","tap",String((+wait[1]+ +wait[3])>>1),String((+wait[2]+ +wait[4])>>1));
+              } else if(expected.test(focus))return focus;
+            }
+            console.log(focus);throw Error("Foreground not confirmed");
+          }
+          adb("shell","am","start","-a","android.intent.action.VIEW","-d","https://example.org/","-p","org.mada.qa");
+          console.log(await waitForFocus(/org\.mada\.qa/));
+          for(let i=0;i<30;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("LOCAL_WEBVIEW_OK"))break;
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          const evidence=adb("logcat","-d","-s","MadaCheck:I");
+          console.log(evidence);assert.match(evidence,/OFFSCREEN_TITLE_AND_PNG [1-9]/);
           const result=adb("shell","am",...args);
           assert.match(result,/Starting: Intent/);
           assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
-          await new Promise(resolve=>setTimeout(resolve,6000));
-          const focus=adb("shell","dumpsys","window","windows").split("\n").find(v=>v.includes("mCurrentFocus="));
+          const focus=await waitForFocus(installed?/com\.android\.chrome/:/org\.mada\.qa/);
           console.log(focus);
           assert.match(focus,installed?/com\.android\.chrome/:/org\.mada\.qa/i);
           if(!installed)assert.match(adb("logcat","-d","-s","MadaCheck:I"),/LOCAL_WEBVIEW_OK/);
