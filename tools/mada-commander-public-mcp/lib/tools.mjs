@@ -1,3 +1,4 @@
+import {panelOrigin} from "./secure-handoff.mjs";
 import { extraByName, extraTools, validateExtra } from "./catalog.mjs";
 import { usage } from "./plans.mjs";
 import { getPublicBase, redactSensitiveStructured } from "./security.mjs";
@@ -317,7 +318,7 @@ export const PUBLIC_TOOLS = Object.freeze([
   {
     name: "mada_workspace_write",
     title: "Write a project source file",
-    description: "Queue a write to one recognised text or source file within a registered local project. Existing files may be replaced. The operation is limited to project-relative paths, rejects credential-like content and blocks secret or generated directories. Use only for code or configuration changes explicitly requested by the signed-in user; run tests afterwards.",
+    description: "Queue a write to one recognised text or source file within a registered local project. The parent folder must exist. Check it with mada_workspace_list and use mada_mkdir first if authorized. Existing files may be replaced. The operation is limited to project-relative paths, rejects credential-like content and blocks secret or generated directories. Use only for code or configuration changes explicitly requested by the signed-in user; run tests afterwards.",
     inputSchema: {
       type: "object",
       properties: {
@@ -846,10 +847,10 @@ export async function executePublicTool(name, args, principal) {
     }
     case "mada_connection_help": {
       if (!args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).length !== 0) return { isError: true, content: [{ type: "text", text: "Invalid arguments. This panel accepts no credentials or other input." }] };
-      const guide = getPublicBase() + "/connection.html";
+      const guide = panelOrigin(getPublicBase()) + "/connection.html";
       const data = {
         pairing: "Connexion sécurisée : " + guide + " — Sign in to the Mada Commander website and create a short-lived one-time pairing code. Run the local agent's pair command on your own device; never share the code.",
-        projects: "Register a project alias and absolute path in the local agent configuration. The absolute path stays on the device and is not uploaded by the agent heartbeat.",
+        projects: "Choose General workspace or use the local projects assistant on agent 0.1.9 or later. The absolute path stays on the device and is not uploaded by the agent heartbeat.",
         revoke: "Use the signed-in website to revoke a paired agent. The public service invalidates its token and cancels queued jobs; stop and remove the local config if you no longer use the agent."
       };
       return asResult(data, "Si le panneau ne s’affiche pas, ouvrez le guide de connexion : " + guide + " . Connect only a device and workspace that you own or are authorized to administer. Use the secure interaction panel when available to select login, Google OAuth, OTP, API-key setup, recovery or another method. Enter credentials only on the verified official provider page or approved local secret interface. Never request or transmit credentials in chat, MCP calls, or logs. A manual completion report is not proof of authentication; verify the original authorized action before resuming.");

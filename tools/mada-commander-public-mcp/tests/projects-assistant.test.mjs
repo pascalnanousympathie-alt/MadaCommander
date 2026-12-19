@@ -46,3 +46,9 @@ test("snapshot extraction stays local, rejects unsafe names and cleans failed im
  await assert.rejects(newProject(config,root,"Bad","https://invalid.test/user/repo",true));
  assert.equal(config.projects.length,2);
 });
+test("failed file jobs give safe guidance without passing through raw local errors",async()=>{
+ const {workspaceHint}=await import("../api/router.mjs");
+ assert.match(workspaceHint("workspace_write"),/mada_mkdir only when authorized/);
+ assert.match(workspaceHint("workspace_read"),/mada_workspace_list/);
+ assert.equal(workspaceHint("run_task"),null);
+});

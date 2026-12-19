@@ -1287,7 +1287,7 @@ async function handleAgentComplete(req, res) {
   const result = status === "succeeded" ? sanitizeResult(r.rows[0].profile, body.result) : null;
   if (status === "succeeded" && !result) return jsonError(res, 400, "invalid_result");
   const errorSummary = recovery ? "Outcome uncertain after an interrupted local agent. Inspect actual effects before retrying; the operation was not replayed." : status === "failed"
-    ? (operaFailureSummary(r.rows[0].profile, body.result?.errorCode) || (r.rows[0].profile==="extended" ? "Workspace operation failed. Check input, revision, session, local opt-in and agent version." : "The local diagnostic failed. Check the local agent log for details."))
+    ? (operaFailureSummary(r.rows[0].profile, body.result?.errorCode) || workspaceHint(r.rows[0].profile) || (r.rows[0].profile==="extended" ? "Workspace operation failed. Check input, revision, session, local opt-in and agent version." : "The local diagnostic failed. Check the local agent log for details."))
     : "";
   const updated = await query(
     "UPDATE mada_public_jobs SET status = $3, result = $4::jsonb, error_summary = $5, finished_at = now() WHERE id = $1 AND agent_id = $2 AND user_id = $6 AND status = 'running' RETURNING id",
@@ -1483,4 +1483,10 @@ export async function handleRequest(req, res) {
 
 export default async function vercelHandler(req, res) {
   return handleRequest(req, res);
+}
+
+export function workspaceHint(profile){
+  if(profile==="workspace_write")return "Write failed. Check the parent with mada_workspace_list. If missing, create it with mada_mkdir only when authorized. Verify the file before retrying.";
+  if(profile==="workspace_read")return "Read failed. Check the project, file name and allowed file type with mada_workspace_list. Private files remain blocked.";
+  return null;
 }

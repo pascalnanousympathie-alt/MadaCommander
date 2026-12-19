@@ -9,6 +9,9 @@ const origin='https://preview.example.invalid';
 const principal={userId:'fixture',scope:['mada:workspace']};
 
 test('Text-only clients receive a same-environment guide with no change to the output schema',async t=>{
+  const branch=process.env.VERCEL_BRANCH_URL;
+  delete process.env.VERCEL_BRANCH_URL;
+  t.after(()=>{if(branch!==undefined)process.env.VERCEL_BRANCH_URL=branch;});
   const old=process.env.MADA_PUBLIC_BASE_URL;
   process.env.MADA_PUBLIC_BASE_URL=origin;
   t.after(()=>{if(old===undefined)delete process.env.MADA_PUBLIC_BASE_URL;else process.env.MADA_PUBLIC_BASE_URL=old});
@@ -89,4 +92,19 @@ test('Guide session logic, OTP, cancel during check and reset (simulated DOM)',a
   assert.equal(target.textContent,'https://platform.openai.com/api-keys');
   await done.click();
   assert.match(nodes.message.textContent,/Aucune action/);
+});
+
+test("Preview guide and panel share the deployment origin with inherited defaults",async t=>{
+ const values={VERCEL_ENV:"preview",VERCEL_BRANCH_URL:"test-guide.vercel.app",MADA_PUBLIC_BASE_URL:origin,MADA_COMMANDER_DATABASE_URL:"",GOOGLE_OAUTH_CLIENT_ID:"",GOOGLE_OAUTH_CLIENT_SECRET:""};
+ for(const [key,value] of Object.entries(values)){
+  const old=process.env[key];process.env[key]=value;
+  t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old;});
+ }
+ const output=await executePublicTool("mada_connection_help",{},principal);
+ const expected="https://test-guide.vercel.app";
+ assert.ok(output.structuredContent.pairing.includes(expected+"/connection.html"));
+ const server=createServer(handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+ t.after(()=>new Promise(r=>server.close(r)));
+ const response=await fetch("http://127.0.0.1:"+server.address().port+"/connection.html");
+ assert.equal(await response.text(),connectionPage(expected));
 });
