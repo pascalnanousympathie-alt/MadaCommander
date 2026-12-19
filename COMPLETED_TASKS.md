@@ -1,0 +1,12 @@
+# Asa misy porofo
+
+|ID|Sata|Daty|Kinova|Sehatra voamarina sy porofo|
+|---|---|---|---|---|
+|MC-001|VERIFIED|2026-12-19|0.1.8|Fifindrana runit. Handover sy heartbeat samy hafa ora nampiseho agent iray velona. Voatahiry tsy mandeha ilay faharoa. Tsy porofo momba ny reboot Android izany.|
+|MC-002|VERIFIED|2026-12-19|0.1.8|Plugin tena izy. Lisitry ny projets, Git, diagnostic, shell, famoronana dossier sy fichier, famakiana ary fanamarinana syntaxe. TEST_RESULTS.md.|
+|MC-003|TESTED|2026-12-19|0.1.9|Reconnect sy Offline, tests/agent-contact.test.mjs sy tests/browser-local.mjs, Chromium miaraka amin’ny compte andrana.|
+|MC-004|TESTED|2026-12-19|0.1.9|Assistant projets, alias, safidy tsy mazava, ZIP sy archive. tests/projects-assistant.test.mjs.|
+|MC-005|TESTED|2026-12-19|0.1.9|Contrat du panneau sy session. tests/bridge-session.test.mjs sy tests/connection-http.test.mjs.|
+|MC-006|TESTED|2026-12-19|0.1.9|Catalogue sy OAuth anonyme. tests/catalogue-auth.test.mjs ary MCP_MATRIX.csv.|
+|MC-007|TESTED|2026-12-19|0.1.9|Upgrade sy rollback amin’ny catalogue mifanaraka amin’ny kinova. scripts/test-agent-release-install.mjs.|
+|MC-008|VERIFIED|2026-12-19|0.1.8|Ny bouton Vérifier ma session Mada tao amin’ny /connection.html production dia nahamarina session web active.|

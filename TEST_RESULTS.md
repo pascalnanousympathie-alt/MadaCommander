@@ -1,0 +1,17 @@
+# Fitsapana • 2026-12-19
+
+## MC-002 sy MC-008 • production 0.1.8
+
+Ny chat Instant tamin’ny plugin dia nahazo lisitry ny projets, git_status, git --version ary printf tamin’ny exit 0. Voaray ny diagnostic Node sy Git. Tsy hita tamin’ny diagnostic ny npm. Tsy nisy ny dossier andrana tamin’ny voalohany, ka tsy nahomby ny famakiana sy fanoratana. Rehefa nampiasaina ny mada_mkdir dia nahazo valiny SUCCEEDED ny famoronana dossier, ny fanoratana fichier vaovao, ny famakiana ny votoaty marina ary ny node --check. Voamarina tamin’ny mada_job_status ireo asa efatra. Tsy nanaovana overwrite. Ny job efa failed dia mijanona ao amin’ny historique.
+
+Tao amin’ny chat, ny mada_connection_help dia nanome rohy. Ny session web ihany no voamarina. Tsy nahitana panneau intégré na fampidirana secret.
+
+## MC-003 hatramin’ny MC-007 • Preview 0.1.9
+
+[Actions 50465158008](https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/50465158008) amin’ny d8ddcf7144cbbcaf3dcde18a1d9956901796e751. Nandalo ny verify miaraka amin’ny tests 201, media 28, Android 1, native 10 ary navigateur 2. Chromium tena izy no nampiasaina tamin’ny écran 390 × 844 sy kaonty ary contact andrana. Voasedra ny filaharan’ny bokotra sy ny famaliana contact vaovao. Tsy natao tamin’ny pairing an’ny mpampiasa izany.
+
+Ny PostgreSQL mitokana dia nandalo ny isolation, PKCE, révocation, quotas ary suppression de compte. Nandalo ireo fanamarinana 55 momba ny accès public. Tsy nahita vulnérabilité fantatra ny npm audit tamin’io run io. Nandalo ny backup sy restauration chiffrée tamin’ny angona noforonina. Ny fitsapana POSIX dia mampiasa processus tena izy sy session misaraka. Tsy novohana ny terminal interactif an’ny agent velona.
+
+Ny test catalogue-auth dia niantso ny fitaovana 190 tsirairay tamin’ny HTTP tsy misy OAuth ka nahazo 401 sy -32001. Samy nandalo Draft 2020-12 ny schema input sy output 380. Ao amin’ny MCP_MATRIX.csv, TESTED dia ho an’ny schema sy 401 ihany. Ny suite mifandray dia manondro fitsapana vondrona. Tsy manaporofo ny fahombiazan’ny antso tsirairay avy amin’ny chat ny suite. Ny colonne chat dia mikasika ny 0.1.8.
+
+Ny environnement local dia tsy manana parse5 sy saxes tena izy. Nandalo tao amin’ny CI niaraka amin’ny dépendances napetraka ireo fitsapana DOM sy XML. Tsy nampidirina tao amin’ny package ireo substituts local.

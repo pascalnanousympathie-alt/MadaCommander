@@ -1,0 +1,8 @@
+# Fanovana
+
+## 0.1.9 Preview • 2026-12-19
+
+- MC-003. Reconnect eo akaikin’ny Revoke, fanamarinana contact vaovao, Offline, fanesorana sata lany daty, fanitsiana ny launcher Windows, mode clair sy torolalana MG/FR/EN.
+- MC-004. Assistant projects, lisitra vao nampiasaina, detection, alias automatique, rename, archive sy restore. ZIP sy GitHub public amin’ny snapshot. Safidy projectName ho an’ny mada_list_projects. Torolalana raha tsy misy ny dossier parent.
+- MC-005. Fanamarinana session MCP rehefa tsindriana, famerana ny origin aorian’ny initialisation, fitovian’ny rohy sy panneau amin’ny Preview.
+- MC-006 sy MC-007. Fitsapana ny fidirana anonyme, POSIX, Google amin’ny données andrana, navigateur mobile ary rollback.

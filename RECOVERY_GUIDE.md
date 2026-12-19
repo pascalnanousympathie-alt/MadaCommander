@@ -1,0 +1,19 @@
+# Fampiasana sy fanarenana
+
+## Fidirana
+
+Ampiasao ny [guide](https://mada-commander-public-mcp.vercel.app/connection.html) raha rohy no asehon’ny chat. Eo amin’ny tranonkala ofisialy an’ny mpamatsy ihany no ampiasana ny OTP, Google na passkey. Ampiasao ny coffre local nahazo alalana ho an’ny secret. Aza alefa amin’ny chat ny code de pairing.
+
+## Fitaovana
+
+Jereo ny Devices sy ny fotoana farany nifandraisana. Ao amin’ny 0.1.9 dia tsindrio Reconnect eo akaikin’ny Revoke mba hiandry valiny vaovao avy amin’ilay pairing. Raha Offline foana dia jereo ny tambajotra sy ny service amin’ilay fitaovana. Raha runit no mitantana azy dia jereo amin’ny sv status mada-commander aloha. Raha io ihany no service voafidy, tsy misy worker hafa ary voamarina ny launcher dia azo alefa amin’ny sv up mada-commander. Aza alefa miaraka amin’ny supervise hafa. Aza manao Revoke ho fanandramana reconnect.
+
+## Projets
+
+Amin’ny agent 0.1.9, ampiasao ny General workspace na alefaso eo an-toerana ny mada-commander projects. Safidio ny nomerao hamoronana projet, hisafidianana dossier, hanafarana ZIP na dépôt GitHub public. Mijanona eo amin’ny fitaovana ny lalana. Ny snapshot dia tsy manao git clone ary tsy mandefa script. Ny archive ZIP dia voafetra 16 MiB, 2 000 entrées ary 64 MiB aorian’ny extraction. Raha hiova projet dia lazao ny anarany, ary hamafiso ny safidy raha mitovy anarana. Ho an’ny fichier vaovao dia hamarino aloha ny dossier parent.
+
+## Asa tapaka sy rollback
+
+Jereo ny job status sy ny vokatra tena nisy teo amin’ilay fitaovana. Aza averina ho azy ny asa tsy fantatra fiafarana. Aza mamafa lock na journal. Raha tsy mbola vita ny job, aza ajanona an-tery ny worker. Tehirizo amin’ny toerana privé ny configuration sy ny historique. Raha mila rollback, ampiasao ny version voatahiry sy voamarina amin’ny agent iray ihany. Hamarino indray ny pairing, ny lisitry ny projets ary ny diagnostic iray. Aza averina velomina ny profil taloha.
+
+Ho an’ny serveur dia ampiasao ny déploiement farany voamarina raha misy alalana production. Avereno amin’ny base mitokana ihany aloha ny sauvegarde. Zahao ny isan’ny lignes, ny isolation sy ny accès alohan’ny fanoloana. Jereo koa ny AGENT_INSTALL.md sy PRIVATE_OPERATIONS.md ao amin’ny tools/mada-commander-public-mcp.

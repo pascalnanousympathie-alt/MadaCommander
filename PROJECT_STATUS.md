@@ -1,3 +1,15 @@
+# Mada Commander • checkpoint 2026-12-19
+
+**NO-GO** ho an’ny publication. Production 0.1.8. PR draft [#13](https://github.com/pascalnanousympathie-alt/MadaCommander/pull/13) ho an’ny Preview 0.1.9. Natao hitahiry ny pairing sy ny journal taloha ny fanovana. Tsy ahitana angon’ny tompony ity tatitra ity.
+
+## Reprise
+
+Vakio ny PROJECT_STATUS, TASKS_REMAINING, COMPLETED_TASKS, TEST_RESULTS, KNOWN_ISSUES, CHANGELOG, DEPLOYMENT_STATUS, RECOVERY_GUIDE ary RELEASE_CHECKLIST alohan’ny hanovana kaody. Ampitahao ny SHA sy ny CI amin’ny checkpoint. Atombohy amin’ny asa voalohany mbola misokatra. Tohizo izay tsy miankina amin’ny BLOCKED. Tsy averina ny VERIFIED raha tsy misy regression, fanovana mifandray aminy na porofo vaovao.
+
+Tehirizo isaky ny dingana ny ID, daty, kinova, sata sy porofo. Raha mihena ny quota, soraty ny SHA, ny fitsapana farany sy izay mbola tsy vita. Ny sata ampiasaina dia TODO, IN_PROGRESS, BLOCKED, IMPLEMENTED, TESTED, DEPLOYED, VERIFIED. Jereo ny MCP_MATRIX.csv ho an’ny fitaovana tsirairay. Ny asa voasoratra ao amin’ireo rakitra roa momba ny asa ihany no loharanon’ny sata ankehitriny.
+
+## Tantara teo aloha
+
 # Mada Commander — repository migration
 
 - Independent repository: pascalnanousympathie-alt/MadaCommander
