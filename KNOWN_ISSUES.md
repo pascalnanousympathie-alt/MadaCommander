@@ -1,5 +1,7 @@
 # Fetra fantatra
 
+BR-101 hatramin’ny BR-104. Tsy porofon’ny rendu ny Android intent. Tsy afaka manome accès UI ny Termux tsy misy permission. Mety tsy hiasa ny Chromium sandbox amin’ny Android 8.1. Tsy manolo azy amin’ny navigateur tsy voaaro ny agent. Ny Stop amin’ny asa queued dia miandry ny valiny sy ny fanakatonana amin’ny Result. Aza averina ny baiko raha very ny valiny. Ny session cloud dia miankina amin’ny agent sy ny service externe. Raha maty ny agent dia ny TTL an’ny passerelle no tokony hanakatona ilay session.
+
 MC-107. Ny serveur taloha mbola mitanisa ny pairing roa. Tsy mampihatra routing amin’ny déploiement efa misy ny fanovana variable Vercel. Mbola mila fanamarinana amin’ny endpoint ampiasain’ny agent mihitsy rehefa miova ny domaine.
 
 - MC-102. Niseho ny iframe v4 tao Instant taorian’ny Refresh tools sy Try in chat. Tsy voaporofo hoe inona tamin’ireo dingana ireo no nahatonga ny fiovana. Ny session MCP tsy manamarina session amin’ny mpamatsy hafa.

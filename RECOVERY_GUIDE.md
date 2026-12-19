@@ -1,5 +1,14 @@
 # Fampiasana sy fanarenana
 
+## Navigateur • Preview 0.2.0
+
+Dans Connexion sécurisée, ouvrez Navigateur, sélectionnez la langue, puis Connecter et le projet. Tester interroge les prérequis. Résultat vérifie le même job. Orange signifie configuration ou essai requis. Démarrer demande une seconde validation. Après la réponse, Arrêter ou Fermer la session puis Résultat. Reconnecter vérifie la session connue sans rejouer le lancement. Si le résultat est inconnu, consultez l’historique. Une session visible se ferme directement dans Android.
+
+- AUTO et Headless restent locaux. Le propriétaire active MADA_ENABLE_BROWSER_QA=1 sur l’agent. Sur Android, MADA_CHROMIUM_EXECUTABLE doit désigner le binaire natif approuvé, avec sandbox actif. Démo locale utilise une page synthétique. Projet local lit index.html sans activer ses scripts. Le moteur accepte également un répertoire et un fichier HTML autorisés via MCP. Pas d’accès au profil personnel. Une session locale, expiration après dix minutes d’inactivité. Contrôle au démarrage de 400 MiB de mémoire libre et 256 MiB de stockage temporaire. Ces seuils ne plafonnent pas la consommation.
+- Visible utilise MADA_VISIBLE_PACKAGE configuré localement parmi com.android.chrome, org.mozilla.firefox et com.opera.browser. Les seules pages disponibles sont example.org et la page publique Mada. Android peut refuser la demande.
+- Cloud est désactivé par défaut. Réserver MADA_WEBDRIVER_ORIGIN à une passerelle HTTPS privée dédiée sans frais. Configurer MADA_WEBDRIVER_FREE=1 uniquement après vérification du coût nul. Fournir MADA_WEBDRIVER_TOKEN dans le coffre de service local. Ne jamais le joindre au chat. La passerelle doit isoler chaque profil, imposer un délai maximal de 120 s même après perte du client, filtrer les destinations et limiter les ressources. Trois créations maximum par processus. Aucun fichier de projet transmis. Consultation du titre et clôture via WebDriver. Ne pas exposer un port Chrome ou Selenium brut à Internet.
+- Pour revenir en arrière, fermer les sessions, contrôler leur disparition auprès de la passerelle, puis restaurer l’ancienne version validée et son déploiement, sans effacer le pairing.
+
 ## Raha rohy ihany no hita ao ChatGPT
 
 1. Ao Settings → Plugins, fidio ny Mada Commander mifandray amin’ny kaontinao. Raha misy anarana mitovitovy, zahao ny Connected accounts sy ny URL faranana /mcp. Aza manao Disconnect na mamafa pairing.

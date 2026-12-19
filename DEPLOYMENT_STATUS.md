@@ -1,5 +1,11 @@
 # Déploiement • 2026-12-19
 
+[Vercel Preview 0.2.0](https://vercel.com/nanou3/mada-commander-public-mcp/715GkPdaeQrTMyV8PSa2ezs4KQVY) • DEPLOYED • c7c4376f4d71666f4060d9a0ff54ab539b3e2bef. Vercel status success. The runtime Google sign-in, ChatGPT widget v4.2 and device install still need separate evidence.
+
+## 0.2.0 • 2026-12-19
+
+Preview uniquement sur PR 13. Rollback source 5626459c858bdb91f571261e3b691971b28e7033. Aucun changement du service du téléphone ou de l’alias production pour cette version. Google OAuth Preview et validation du domaine restent bloquants.
+
 MC-013 sy MC-014 • Instant v4 voamarina tamin’ny serveur production 0.1.8 sy agent 0.1.9. V4.1 natao ho an’ny Preview ihany. Ny build etsy ambany no fototra talohan’ny fanovana URI.
 
 |Sehatra|Kinova sy kaody|Vokatra|

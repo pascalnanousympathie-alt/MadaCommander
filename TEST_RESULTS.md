@@ -1,5 +1,13 @@
 # Fitsapana • 2026-12-19
 
+[GitHub Actions 50503757810](https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/50503757810) • c7c4376 • BR-004. Four jobs passed, including native Windows and macOS lifecycle checks and synthetic backup restoration. 206/206 unit tests. 3/3 Chromium tests on Linux, including 14 browser operations and a real 2,265 byte PNG. Two AUTO sessions started, clicked the demo control and closed in 1,525 ms combined. Peak RSS of the Node test process was 80,088 KiB, excluding the separate Chromium processes. Linux fixture installation 0.1.3 → 0.2.0 → 0.1.3 retained configuration. No conclusion about Android browser memory or cloud availability follows from these checks.
+
+## 0.2.0 • 2026-12-19
+
+BR-001–003. 29 tests ciblés réussis localement. Schémas 380 vérifiés. Tests de contrat avec un transport WebDriver simulé et une interface synthétique. Le lanceur Chromium du poste local ne trouvait pas le binaire. Les tests Chromium natifs sont confiés à la CI. Le test parse5 nécessite la vraie dépendance en CI.
+
+La sonde Termux ARM64 a identifié Chromium 149 et un seul worker. L’exécution sur page synthétique n’a pas fourni de résultat exploitable. Aucune mesure de pic mémoire Android ne peut en être déduite.
+
 ## MC-013 sy MC-014 • ChatGPT Business Instant • 2026-12-19
 
 Production v4. Nohavaozina tao Settings ny tools an’ilay plugin connecté. Rehefa nahazo Tools refreshed dia nampiasaina ny Try in chat sy mada_connection_help irery. Niseho ny iframe Connexion sécurisée. Niova ny toromarika ho an’ny Google, OTP, API key, passkey, coffre local sy récupération. Annuler nanakana ny dingana, Réinitialiser namerina ny safidy voalohany. Tsy nisy secret nampidirina.

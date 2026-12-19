@@ -1,5 +1,9 @@
 # Fepetra alohan’ny publication • NO-GO
 
+- [x] BR-001 et BR-002. Schémas, modes, isolation logique et limites de l’adaptateur.
+- [ ] BR-101 à BR-104. Android réel, sandbox, passerelle isolée, expiration, permissions et panneau dans le client.
+- [ ] Revoir les annotations openWorldHint des quatre outils concernés avant le scan OpenAI. Ne pas soumettre le brouillon 0.1.9 comme 0.2.0.
+
 - [x] MC-003, MC-006, MC-007. Tests contact, catalogue ary package rollback amin’ny CI.
 - [x] MC-008. Guide officiel sy session web production.
 - [x] MC-009 sy MC-010. Installation, restart service, DB sy schema Preview.

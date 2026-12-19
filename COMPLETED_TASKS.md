@@ -17,3 +17,7 @@
 |MC-013|VERIFIED|2026-12-19|0.1.8|ChatGPT Business Instant. Iframe v4 sy safidy enina niova, Annuler sy Réinitialiser niasa. Jereo TEST_RESULTS.|
 |MC-014|VERIFIED|2026-12-19|0.1.9|Agent avy amin’ny iframe Instant. Lisitra projets 6, node --version succeeded, exit 0.|
 |MC-015|TESTED|2026-12-19|0.1.9|URI panneau v4.1 sy famakiana v4 taloha. tests/connection-http.test.mjs, tests/bridge-session.test.mjs.|
+|BR-001|VERIFIED|2026-12-19|0.2.0|Audit navigateur. Mbola 190 ny catalogue, 14 browser operations. Schema 380 voamarina.|
+|BR-002|TESTED|2026-12-19|0.2.0|Tests browser-modes.test.mjs. Tsy mivoaka ho azy ny AUTO. Contract WebDriver synthétique, fanekena, isolation sy budget.|
+|BR-003|IMPLEMENTED|2026-12-19|0.2.0|Panneau v4.2 FR/MG/EN ao lib/browser-panel.mjs. Test de logique amin’ny DOM synthétique.|
+|BR-004|VERIFIED|2026-12-19|0.2.0|Linux Chromium. CI 50503757810, 14 operations, 3 tests, 2 AUTO sessions and cleanup via close. See TEST_RESULTS.|

@@ -1,5 +1,9 @@
 # Mada Commander • checkpoint 2026-12-19
 
+## 0.2.0 • Preview • 2026-12-19
+
+Agent vaovao mbola tsy napetraka amin’ny finday. Ny agent 0.1.9 sy serveur production 0.1.8 no farany voamarina. Kaody v4.2 ho an’ny Preview ao PR 13. Mbola NO-GO ny publication. Atombohy amin’ny MC-101 sy BR-103. Aza mamerina asa amin’ny finday raha tsy fantatra ny valin’ny asa taloha. Ny lohateny manaraka dia checkpoint teo aloha.
+
 Instant production v4 VERIFIED MC-013 sy MC-014. Voasedra ny panneau sy ny baiko tao anatiny. Preview v4.1 MC-015 mila fanamarinana anaty client misaraka. CI 50498777340 nandalo tamin’ny checkpoint c025601 talohan’ny v4.1.
 
 ## 0.1.9 • 19 Desambra 2026
