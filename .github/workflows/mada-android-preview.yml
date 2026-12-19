@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Start disposable Android 8.1 device and check visible browser intent
@@ -19,7 +19,15 @@ jobs:
           set -eu
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           img='system-images;android-27;google_apis;x86'
-          sdkmanager "$img" emulator </dev/null
+          install_sdk() {
+            for try in 1 2 3; do
+              if sdkmanager "$1" </dev/null; then return 0; fi
+              sleep 3
+            done
+            return 1
+          }
+          if ! command -v emulator; then install_sdk emulator; fi
+          install_sdk "$img"
           echo no | avdmanager create avd -n mada27 -k "$img"
           mode=auto
           if [[ ! -w /dev/kvm ]]; then mode=off; fi
