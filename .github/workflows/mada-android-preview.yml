@@ -1,0 +1,59 @@
+name: Android 8.1 browser preview
+on:
+  push:
+    branches: [preview/agent-contact-projects-019]
+    paths: [.github/workflows/mada-android-preview.yml]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Start disposable Android 8.1 device and check visible browser intent
+        working-directory: tools/mada-commander-public-mcp
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          img='system-images;android-27;google_apis;x86'
+          sdkmanager "$img" emulator </dev/null
+          echo no | avdmanager create avd -n mada27 -k "$img"
+          mode=auto
+          if [[ ! -w /dev/kvm ]]; then mode=off; fi
+          emulator -avd mada27 -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel "$mode" > /tmp/avd.log 2>&1 &
+          pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          for i in {1..140}; do
+            if ! kill -0 "$pid"; then tail -20 /tmp/avd.log; exit 1; fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 4
+          done
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 27
+          adb shell input keyevent 82
+          adb shell pm list packages | grep -Ei 'browser|chrome|webview'
+          node --input-type=module <<'JS'
+          import {visibleArgs} from "./lib/browser-modes.mjs";
+          import {execFileSync as exec} from "node:child_process";
+          import assert from "node:assert/strict";
+          const adb=(...a)=>exec("adb",a,{encoding:"utf8"}).trim();
+          const pkg="com.android.chrome";
+          const installed=adb("shell","pm","list","packages").split(/\s+/).includes("package:"+pkg);
+          const args=visibleArgs("example",pkg);
+          if(!installed) {
+            console.log("Stock emulator browser fallback, package-specific check unavailable");
+            args.splice(-2);
+          }
+          const result=adb("shell","am",...args);
+          assert.match(result,/Starting: Intent/);
+          assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
+          await new Promise(resolve=>setTimeout(resolve,6000));
+          const focus=adb("shell","dumpsys","window","windows").split("\n").find(v=>v.includes("mCurrentFocus="));
+          console.log(focus);
+          assert.match(focus,installed?/com\.android\.chrome/:/browser|chrome/i);
+          const png=exec("adb",["exec-out","screencap","-p"],{maxBuffer:8000000});
+          assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+          console.log("Android foreground and PNG verified",png.length,"bytes. Page content not asserted.");
+          JS
