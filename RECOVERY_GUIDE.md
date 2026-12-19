@@ -1,5 +1,11 @@
 # Fampiasana sy fanarenana
 
+## Agent tokana • 0.1.9
+
+Aorian’ny reboot dia hamarino fa worker iray sy heartbeat vaovao no hita, ary mandeha ny fitetezana ny workspace. Aza averina alefa ny Stable. Raha manafina ilay profil diso ny routing dia miverena amin’ny déploiement teo aloha voamarina. Aza fafana ny pairing na averina mandeha ho azy ny asa tapaka.
+
+Ao amin’ny dashboard vaovao dia misafidiana ilay workspace nahazo alalana, mamoròna dossier amin’ny anarany ary andraso ny valiny farany. Misy toerana ho an’ny alias 40. Afaka mampiasa dossier maromaro ao amin’ny workspace iray.
+
 ## Fidirana
 
 Ampiasao ny [guide](https://mada-commander-public-mcp.vercel.app/connection.html) raha rohy no asehon’ny chat. Eo amin’ny tranonkala ofisialy an’ny mpamatsy ihany no ampiasana ny OTP, Google na passkey. Ampiasao ny coffre local nahazo alalana ho an’ny secret. Aza alefa amin’ny chat ny code de pairing.

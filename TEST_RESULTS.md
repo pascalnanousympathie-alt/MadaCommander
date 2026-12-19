@@ -1,5 +1,11 @@
 # Fitsapana • 2026-12-19
 
+## 1eabe8c • [CI 50468172703](https://github.com/pascalnanousympathie-alt/MadaCommander/actions/runs/50468172703)
+
+Nandalo ireo jobs efatra, tests 203/203 ary contrôles 55. Nandalo ny isolation PostgreSQL kaonty roa sy ny opérations dashboard. Naverina teo an-toerana ny tests 12 momba ny dossier, heartbeat, connexion, catalogue ary assistant. Tsy porofon’ny OAuth Google Preview ireo.
+
+Agent 0.1.9 avy amin’ny archive SHA256 d9dba45cebce5ebac50242e10bb168e45838a63ee866f4b5f6613123cd76d3cb. UPGRADE_PASS sy restart service. Dossier fanampiny tao amin’ny workspace no nosedraina tamin’ny chat. Tsy alias fahafito izany. Tsy nisy iframe voamarina.
+
 ## MC-002 sy MC-008 • production 0.1.8
 
 Ny chat Instant tamin’ny plugin dia nahazo lisitry ny projets, git_status, git --version ary printf tamin’ny exit 0. Voaray ny diagnostic Node sy Git. Tsy hita tamin’ny diagnostic ny npm. Tsy nisy ny dossier andrana tamin’ny voalohany, ka tsy nahomby ny famakiana sy fanoratana. Rehefa nampiasaina ny mada_mkdir dia nahazo valiny SUCCEEDED ny famoronana dossier, ny fanoratana fichier vaovao, ny famakiana ny votoaty marina ary ny node --check. Voamarina tamin’ny mada_job_status ireo asa efatra. Tsy nanaovana overwrite. Ny job efa failed dia mijanona ao amin’ny historique.

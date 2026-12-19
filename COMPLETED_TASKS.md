@@ -10,3 +10,7 @@
 |MC-006|TESTED|2026-12-19|0.1.9|Catalogue sy OAuth anonyme. tests/catalogue-auth.test.mjs ary MCP_MATRIX.csv.|
 |MC-007|TESTED|2026-12-19|0.1.9|Upgrade sy rollback amin’ny catalogue mifanaraka amin’ny kinova. scripts/test-agent-release-install.mjs.|
 |MC-008|VERIFIED|2026-12-19|0.1.8|Ny bouton Vérifier ma session Mada tao amin’ny /connection.html production dia nahamarina session web active.|
+|MC-009|VERIFIED|2026-12-19|0.1.9|UPGRADE_PASS, worker iray taorian’ny restart runit, pairing voatahiry.|
+|MC-010|VERIFIED|2026-12-19|0.1.9|Preview /api/health manamarina databaseConfigured, schemaReady ary publicBaseConfigured.|
+|MC-011|TESTED|2026-12-19|0.1.9|Dossier dashboard sy routing. tests/web-folders.test.mjs, scripts/test-tenant-isolation.mjs, CI 50468172703.|
+|MC-012|VERIFIED|2026-12-19|0.1.9|Agent vaovao sy serveur 0.1.8. Nifarana soa aman-tsara ny mada_mkdir sy mada_workspace_list tamin’ny chat, voamarina tamin’ny mada_job_status.|

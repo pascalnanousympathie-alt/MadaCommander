@@ -1,5 +1,9 @@
 # Mada Commander • checkpoint 2026-12-19
 
+## 0.1.9 • 19 Desambra 2026
+
+Agent 0.1.9 napetraka sy naverina tamin’ny runit. Worker iray. Mbola 0.1.8 ny serveur production ary mbola mampiseho ny profil taloha. Kaody Preview 1eabe8c, CI 50468172703. Atombohy amin’ny MC-101. Aza averina ny installation raha tsy misy fiovana na regression.
+
 **NO-GO** ho an’ny publication. Production 0.1.8. PR draft [#13](https://github.com/pascalnanousympathie-alt/MadaCommander/pull/13) ho an’ny Preview 0.1.9. Natao hitahiry ny pairing sy ny journal taloha ny fanovana. Tsy ahitana angon’ny tompony ity tatitra ity.
 
 ## Reprise

@@ -1,5 +1,7 @@
 # Fanovana
 
+0.1.9 • 2026-12-19 • MC-011. Dashboard mamorona sy mitety dossier amin’ny workspace nahazoana alalana. Azo ajanona ny profil taloha nefa tsy afindra ny alalany. Ny serveur 0.1.8 mbola tsy mampihatra ireo fanovana ireo.
+
 ## 0.1.9 Preview • 2026-12-19
 
 - MC-003. Reconnect eo akaikin’ny Revoke, fanamarinana contact vaovao, Offline, fanesorana sata lany daty, fanitsiana ny launcher Windows, mode clair sy torolalana MG/FR/EN.
