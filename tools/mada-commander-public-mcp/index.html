@@ -89,7 +89,10 @@ codex mcp login mada-commander</div><div class="row"><button class="btn" type="b
 <div class="metric"><span>Successful jobs</span><strong id="metricSucceeded">—</strong></div>
 <div class="metric"><span>Failed jobs</span><strong id="metricFailed">—</strong></div>
 </div></section>
-<section class="card"><div class="row" style="justify-content:space-between"><h2 id="pairedHeading">Your paired agents</h2><select aria-label="Device language" id="deviceLang"><option value="mg">Malagasy</option><option value="fr">Français</option><option value="en">English</option></select><button class="btn" id="refreshAgents" disabled>Refresh</button></div><p id="agentsStatus">Sign in to view or revoke your own agents.</p><p id="deviceHelp"></p><div id="checkMessage" role="status"></div><button class="btn" id="stopCheck" hidden>Cancel</button><div id="agents"></div></section>
+<section class="card"><div class="row" style="justify-content:space-between"><h2 id="pairedHeading">Your paired agents</h2><select aria-label="Device language" id="deviceLang"><option value="mg">Malagasy</option><option value="fr">Français</option><option value="en">English</option></select><button class="btn" id="refreshAgents" disabled>Refresh</button></div><p id="agentsStatus">Sign in to view or revoke your own agents.</p><p id="deviceHelp"></p><div id="checkMessage" role="status"></div><button class="btn" id="stopCheck" hidden>Cancel</button><div id="agents"></div><details id="inactiveGroup" hidden><summary id="inactiveHeading">Offline devices</summary><div id="inactiveRows"></div></details>
+<section id="webFolders" hidden style="margin-top:1.5rem"><h2 id="folderTitle">Workspace projects</h2><label for="folderName" id="folderLabel">Project name</label>
+<div class="deviceActions"><input id="folderName" maxlength="64" required autocomplete="off" style="max-width:100%;padding:10px;border-radius:8px"><button class="btn primary" type="button" id="newFolder">Create</button><button class="btn" type="button" id="browseFolders">Browse folders</button></div>
+<p role="status" id="folderStatus"></p><div id="folderList" class="deviceActions"></div></section></section>
 <section class="card" id="jobsCard" style="margin-top:14px"><div class="row" style="justify-content:space-between"><h2>Recent jobs</h2><button class="btn" id="refreshJobs" disabled>Refresh jobs</button></div><p id="jobsStatus" aria-live="polite">Sign in to view your own jobs.</p><p class="status">Last 50 jobs. Cancel queued work only; running tasks remain protected against unsafe interruption.</p><div id="jobs"></div></section>
 <section class="card" id="oauthConnectionsCard" style="margin-top:14px">
 <div class="row" style="justify-content:space-between"><h2>Connected applications</h2><button class="btn" id="refreshConnections" disabled>Refresh</button></div>
@@ -223,6 +226,9 @@ async function refreshSession(){
   const d=await api("/api/auth/session");
   jobSessionEpoch++;$("jobs").replaceChildren();
   signedIn=Boolean(d.authenticated);
+  $("webFolders").hidden=!signedIn;
+  $("folderList").replaceChildren();$("folderStatus").textContent="";$("folderName").value="";
+  $("inactiveRows").replaceChildren();$("inactiveGroup").hidden=true;
   $("sessionStatus").textContent=signedIn?("Signed in as "+d.email):"Not signed in";
   $("sessionStatus").className="status "+(signedIn?"ok":"");
   setLoginAvailability(serviceReady);
@@ -324,6 +330,56 @@ const guides={
 };
 $("theme").onclick=()=>$("theme").setAttribute("aria-pressed",String(document.documentElement.classList.toggle("light")));
 $("assistantLanguage").onchange=()=>{$("deviceLang").value=$("assistantLanguage").value;$("deviceLang").onchange();};
+const folderWords={
+ mg:["Projets ao amin’ny workspace","Anaran’ny projet","Mamorona","Jereo ny dossiers","Miandry ny agent…","Vita","Tsy voamarina. Jereo ny historique alohan’ny hanandramana indray.","Hamorona ity dossier ity ao amin’ny workspace?","Lazao ao amin’ny chat hoe « Miasà ao amin’ny workspace, dossier ","Dossiers hita","Tsy misy dossier azo aseho","Ampahany amin’ny lisitra","Fitaovana offline"],
+ fr:["Projets du workspace","Nom du projet","Créer","Voir les dossiers","En attente de l’agent…","Terminé","Résultat non confirmé. Vérifiez l’historique avant de réessayer.","Créer ce dossier dans le workspace ?","Dans le chat, dites « Utilise le workspace, dossier ","Dossiers disponibles","Aucun dossier à afficher","Liste partielle","Appareils hors ligne"],
+ en:["Workspace projects","Project name","Create","Browse folders","Waiting for the agent…","Completed","Not confirmed. Check job history before trying again.","Create this folder in the workspace?","In chat, say “Use the workspace, folder ","Available folders","No folders to show","Partial list","Offline devices"]
+};
+const fw=()=>folderWords[$("deviceLang").value]||folderWords.en;
+let folderBusy=false;
+function folderLanguage(){
+ const w=fw();
+ ["folderTitle","folderLabel","newFolder","browseFolders"].forEach((id,i)=>$(id).textContent=w[i]);
+ $("inactiveHeading").textContent=w[12];
+}
+function showFolders(names,partial){
+ const w=fw();
+ $("folderList").replaceChildren();
+ $("folderStatus").textContent=(names.length?w[9]:w[10])+(partial?" · "+w[11]:"");
+ for(const name of names){
+  const btn=document.createElement("button");btn.className="btn";btn.type="button";btn.textContent=name;
+  btn.onclick=()=>{$("folderStatus").textContent=fw()[8]+name+($("deviceLang").value==="en"?".”":" »");};
+  $("folderList").append(btn);
+ }
+}
+async function folderJob(create){
+ if(folderBusy||!signedIn)return;
+ const name=$("folderName").value.trim(),epoch=jobSessionEpoch;
+ if(create&&(!$("folderName").reportValidity()||!name||!confirm(fw()[7]+" "+name)))return;
+ folderBusy=true;
+ $("newFolder").disabled=$("browseFolders").disabled=true;
+ $("folderList").replaceChildren();$("folderStatus").textContent=fw()[4];
+ const active=()=>signedIn&&epoch===jobSessionEpoch;
+ try{
+  const admitted=await api("/api/jobs","POST",create?{action:"createFolder",name,confirm:true}:{action:"browseFolders"});
+  if(!admitted.jobId||admitted.status!=="queued")throw Error();
+  for(let i=0;i<15&&active();i++){
+   await new Promise(resolve=>setTimeout(resolve,6000));
+   if(!active())return;
+   const result=await api("/api/jobs","POST",{action:"folderStatus",jobId:admitted.jobId});
+   if(!active())return;
+   if(result.status==="queued"||result.status==="running")continue;
+   if(result.status!=="succeeded")throw Error();
+   showFolders(create?[name]:result.folders,result.truncated);
+   if(create){$("folderStatus").textContent=fw()[5]+" · "+name;$("folderName").value="";}
+   return;
+  }
+  throw Error();
+ }catch{if(active())$("folderStatus").textContent=fw()[6];}
+ finally{folderBusy=false;$("newFolder").disabled=$("browseFolders").disabled=false;}
+}
+$("newFolder").onclick=()=>void folderJob(true);
+$("browseFolders").onclick=()=>void folderJob(false);
 const deviceWords={
  en:["Connected","Waiting for a new signal. If the agent stopped, reopen it on the paired device.","No new signal. Check the device and its network, then retry.","New signal received. Terminal permissions unchanged.","Cancel","Recent agent contact does not enable a shell. Reconnect checks for a new signal without revoking access or replaying jobs.","Your paired agents","Refresh","Paired device unavailable"],
  fr:["Connecté","En attente d’un nouveau signal. Si l’agent est arrêté, relancez-le sur l’appareil associé.","Aucun nouveau signal. Vérifiez le réseau de l’appareil et réessayez.","Nouveau signal reçu. Les droits du terminal restent inchangés.","Annuler","Le point vert indique un contact récent avec l’agent. Reconnect attend un nouveau signal sans ouvrir de terminal ni rejouer de tâche.","Appareils associés","Actualiser","Appareil indisponible"],
@@ -377,7 +433,7 @@ async function reconnectDevice(agent){
 }
 $("stopCheck").onclick=()=>stopCheck();
 $("deviceLang").onchange=()=>{
- $("assistantLanguage").value=$("deviceLang").value;
+ folderLanguage();$("assistantLanguage").value=$("deviceLang").value;
  const g=guides[$("deviceLang").value];
  $("guideTitle").textContent=g[0];$("guideConnect").textContent=g[4];$("guideDevices").textContent=g[5];
  $("guideSteps").replaceChildren(...g.slice(1,4).map(text=>{const li=document.createElement("li");li.textContent=text;return li;}));
@@ -400,7 +456,10 @@ async function refreshAgents(){
   dashboardAgentsReady=true;
   $("agentsStatus").className="status";
   $("agentsStatus").textContent=dashboardAgents.length?dashboardAgents.length+" paired agent(s).":"No paired agent yet.";
-  $("agents").replaceChildren();
+  $("agents").replaceChildren();$("inactiveRows").replaceChildren();
+  const activeCount=dashboardAgents.filter(a=>freshContact(a,d.serverTime)).length;
+  $("inactiveGroup").hidden=!activeCount||activeCount===dashboardAgents.length;
+  if(activeCount)$("agentsStatus").textContent=words()[0]+" · "+activeCount;
   for(const agent of dashboardAgents){
    const row=document.createElement("div");row.className="agent";
    const title=document.createElement("strong");title.textContent=agent.name+" ";
@@ -416,7 +475,8 @@ async function refreshAgents(){
     if(!confirm("Revoke this agent and cancel its queued jobs?"))return;
     revoke.disabled=true;try{await api("/api/agent/revoke","POST",{agentId:agent.agentId});await refreshAgents();}catch(e){$("agentsStatus").textContent=e.message;revoke.disabled=false;}
    };
-   actions.append(reconnect,revoke);row.append(title,state,meta,actions);$("agents").append(row);
+   actions.append(reconnect,revoke);row.append(title,state,meta,actions);
+   (activeCount&&!agent.connected?$("inactiveRows"):$("agents")).append(row);
   }
   expireContacts();
   return true;

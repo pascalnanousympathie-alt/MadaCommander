@@ -1,3 +1,4 @@
+import {routing,routedName} from "./agent-routing.mjs";
 import {panelOrigin} from "./secure-handoff.mjs";
 import { extraByName, extraTools, validateExtra } from "./catalog.mjs";
 import { usage } from "./plans.mjs";
@@ -610,6 +611,7 @@ export async function executePublicTool(name, args, principal) {
     return { content: [{ type: "text", text: "The access token is missing the required scope." }], isError: true };
   }
 
+  if(routing(args?.agentId)==="inactive")return {isError:true,content:[{type:"text",text:"Inactive pairing. Refresh your project list."}]};
   if (extraByName.has(name)) {
     const fail = text => ({isError:true,content:[{type:"text",text}]});
     if(!validateExtra(name,args)) return fail("Invalid arguments for "+name);
@@ -631,11 +633,11 @@ export async function executePublicTool(name, args, principal) {
   switch (name) {
     case "mada_agent_status": {
       const r = await query(
-        "SELECT name, last_seen_at FROM mada_public_agents WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 20",
+        "SELECT id, name, last_seen_at FROM mada_public_agents WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 20",
         [principal.userId]
       );
-      const agents = r.rows.map(a => ({
-        name: a.name,
+      const agents = r.rows.filter(a=>routing(a.id)!=="inactive").map(a => ({
+        name: routedName(a),
         connected: Boolean(a.last_seen_at && +new Date(a.last_seen_at) <= Date.now() && Date.now() - new Date(a.last_seen_at).getTime() < 90_000)
       }));
       return asResult({ agents }, agents.length ? "Found " + agents.length + " paired agent(s)." : "No agent is paired to this account yet.");
@@ -645,7 +647,7 @@ export async function executePublicTool(name, args, principal) {
         "SELECT p.project_id, p.label, p.branch, p.head, a.id AS agent_id, a.last_seen_at FROM mada_public_projects p JOIN mada_public_agents a ON a.id = p.agent_id WHERE a.user_id = $1 AND a.revoked_at IS NULL ORDER BY p.label LIMIT 100",
         [principal.userId]
       );
-      const visible=r.rows.filter(p=>!p.label.startsWith("[Archived] "));
+      const visible=r.rows.filter(p=>routing(p.agent_id)!=="inactive"&&!p.label.startsWith("[Archived] "));
       const selected=matchProjectNames(visible,args?.projectName);
       const projects = selected.map(p => ({
         projectId: p.project_id,

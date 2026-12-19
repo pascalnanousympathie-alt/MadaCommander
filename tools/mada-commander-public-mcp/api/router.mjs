@@ -1,3 +1,4 @@
+import {routing,routedName} from "../lib/agent-routing.mjs";
 import {admit,usage,billing,testBilling} from "../lib/plans.mjs";
 import {papiSandboxConfig,approvedPapiCheckout} from "../lib/papi-client.mjs";
 import {createPapiBilling,readPapiRawBody} from "../lib/papi-billing.mjs";
@@ -340,7 +341,7 @@ async function agentUser(req) {
     "SELECT id, user_id, name FROM mada_public_agents WHERE token_hash = $1 AND revoked_at IS NULL LIMIT 1",
     [hashToken(token)]
   );
-  return r.rows[0] ? { agentId: r.rows[0].id, userId: r.rows[0].user_id, name: r.rows[0].name } : null;
+  return r.rows[0] && routing(r.rows[0].id)!=="inactive" ? { agentId: r.rows[0].id, userId: r.rows[0].user_id, name: r.rows[0].name } : null;
 }
 
 async function accessPrincipal(req, resourceUrl) {
@@ -925,9 +926,9 @@ async function handleAgentList(req, res) {
     [user.userId]
   );
   const serverTime=Date.now();
-  return send(res, 200, { serverTime, agents: r.rows.map(a => ({
+  return send(res, 200, { serverTime, agents: r.rows.filter(a=>routing(a.id)!=="inactive").map(a => ({
     agentId: a.id,
-    name: a.name,
+    name: routedName(a),
     connected: Boolean(a.last_seen_at && +new Date(a.last_seen_at) <= serverTime && serverTime - new Date(a.last_seen_at).getTime() < 90_000),
     lastSeenAt: a.last_seen_at ? new Date(a.last_seen_at).toISOString() : null,
     createdAt: new Date(a.created_at).toISOString()
@@ -936,6 +937,42 @@ async function handleAgentList(req, res) {
 
 // Account-scoped queue metadata only: never send commands, inputs, tokens,
 // output bodies or raw local errors. Cancellation is atomic with queue claim.
+// An authenticated first-party form can create a single direct child of
+// the enrolled general workspace. It cannot enqueue arbitrary operations.
+export function projectFolder(value){
+ if(typeof value!=="string")return null;
+ const s=value.trim().normalize("NFC");
+ if(!/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,63}$/u.test(s)||redactSensitive(s)!==s||
+ /^(con|prn|aux|nul|com\d|lpt\d|node_modules|dist|build|target|credentials?|secrets?|passwords?|tokens?)$/i.test(s))return null;
+ return s;
+}
+async function webWorkspace(user,body,res){
+ if(body.action==="folderStatus"){
+  if(typeof body.jobId!=="string"||!/^[a-f0-9-]{36}$/.test(body.jobId))return jsonError(res,400,"invalid_request");
+  const {rows}=await query("SELECT j.status,j.profile,j.result FROM mada_public_jobs j JOIN mada_public_agents a ON j.agent_id=a.id AND a.user_id=j.user_id WHERE j.user_id=$1 AND j.id=$2 AND a.revoked_at IS NULL AND j.project_id='workspace' AND j.request->>'origin'='web-folders' AND j.profile IN ('extended','workspace_list')",[user.userId,body.jobId]);
+  const j=rows[0];
+  if(!j)return jsonError(res,404,"unknown_job");
+  const data={status:j.status};
+  if(j.status==="succeeded"&&j.profile==="workspace_list"){
+   if(!Array.isArray(j.result?.entries))return jsonError(res,502,"missing_result");
+   data.folders=j.result.entries.filter(x=>x.type==="directory"&&projectFolder(x.name)===x.name).map(x=>x.name);
+   data.truncated=Boolean(j.result.truncated);
+  }
+  if(j.status==="succeeded"&&j.profile==="extended"&&j.result?.data?.created!==true)return jsonError(res,502,"missing_result");
+  return send(res,200,data);
+ }
+ const create=body.action==="createFolder",folder=projectFolder(body.name);
+ if(create&&(!folder||body.confirm!==true))return jsonError(res,400,"invalid_folder");
+ const {rows}=await query("SELECT a.id FROM mada_public_agents a JOIN mada_public_projects p ON p.agent_id=a.id WHERE a.user_id=$1 AND a.revoked_at IS NULL AND p.project_id='workspace' AND a.last_seen_at BETWEEN now()-interval '90 seconds' AND now() LIMIT 2",[user.userId]);
+ if(rows.length!==1||routing(rows[0].id)==="inactive")return jsonError(res,409,"one_live_workspace_required");
+ if(!await admit(user.userId,create?"mada_mkdir":"mada_workspace_list"))return jsonError(res,429,"quota_reached");
+ const jobId=crypto.randomUUID();
+ const request=create?{op:"mkdir",args:{directory:folder}}:{relativeDirectory:""};
+ request.origin="web-folders";
+ const inserted=await query("INSERT INTO mada_public_jobs(id,user_id,agent_id,project_id,profile,status,request) SELECT $1,user_id,id,'workspace',$4,'queued',$5::jsonb FROM mada_public_agents WHERE user_id=$2 AND id=$3 AND revoked_at IS NULL RETURNING id",[jobId,user.userId,rows[0].id,create?"extended":"workspace_list",JSON.stringify(request)]);
+ if(inserted.rowCount!==1)return jsonError(res,409,"unavailable");
+ return send(res,202,{jobId,status:"queued"});
+}
 async function handleJobs(req, res) {
   if (!["GET","POST"].includes(req.method)) return jsonError(res,405,"method_not_allowed");
   if (req.method==="POST" && req.headers.origin!==getPublicBase()) return jsonError(res,403,"access_denied");
@@ -945,6 +982,7 @@ async function handleJobs(req, res) {
   if(!await rateLimit("web-jobs:"+user.userId,30,60)) return jsonError(res,429,"rate_limited");
   if(req.method==="POST"){
     const body=await readBody(req);
+    if(["createFolder","browseFolders","folderStatus"].includes(body.action))return webWorkspace(user,body,res);
     if(typeof body.jobId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.jobId)) return jsonError(res,400,"invalid_request");
     if(body.action==="priority"){
       if(!["normal","high"].includes(body.priority))return jsonError(res,400,"invalid_request");

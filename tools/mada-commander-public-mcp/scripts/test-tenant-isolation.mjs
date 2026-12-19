@@ -260,6 +260,30 @@ try {
   assert.equal((await localApi("/api/jobs",sessionA,{action:"cancel",jobId:ordinaryId},"cookie")).status,200);
   pass("high-priority independent diagnostics precede fresh normal jobs without parallel claims");
 
+  await query("INSERT INTO mada_public_projects(agent_id,project_id,label) VALUES ($1,'workspace','General workspace')",[agentA]);
+  const folderAction=(token,payload)=>localApi("/api/jobs",token,payload,"cookie");
+  const creation={action:"createFolder",name:"QA 2026",confirm:true};
+  assert.equal((await folderAction(sessionB,creation)).status,409);
+  assert.equal((await folderAction(sessionA,{...creation,name:"../outside"})).status,400);
+  assert.equal((await folderAction(sessionA,{...creation,confirm:false})).status,400);
+  for(const create of [true,false]){
+    const admission=await folderAction(sessionA,create?creation:{action:"browseFolders"});
+    assert.equal(admission.status,202);
+    const lookup={action:"folderStatus",jobId:admission.body.jobId};
+    assert.equal((await folderAction(sessionB,lookup)).status,404);
+    assert.equal((await folderAction(sessionA,lookup)).body.status,"queued");
+    const poll=await localApi("/api/agent/poll",tokenA,{recoveryProtocol:1});
+    assert.equal(poll.body.job.jobId,lookup.jobId);
+    if(create)assert.deepEqual(poll.body.job.request.args,{directory:"QA 2026"});
+    const result=create?{operation:"mkdir",data:{created:true}}:{entries:[{type:"directory",name:"QA 2026"},{type:"file",name:"notes.txt"},{type:"directory",name:".config"}]};
+    assert.equal((await localApi("/api/agent/complete",tokenA,{jobId:lookup.jobId,status:"succeeded",result})).status,200);
+    const checked=await folderAction(sessionA,lookup);
+    assert.equal(checked.body.status,"succeeded");
+    if(!create)assert.deepEqual(checked.body.folders,["QA 2026"]);
+  }
+  pass("Workspace folder controls are account scoped, constrained and distinguish admission from completion");
+  await query("DELETE FROM mada_public_projects WHERE agent_id=$1 AND project_id='workspace'",[agentA]);
+
   // Exercise actual local OAuth token routes without Google credentials, an
   // external redirect, or a real user session. Never print fixture tokens.
   process.env.MADA_OAUTH_CLIENT_IDS = [fixtureClient, otherClient].join(",");

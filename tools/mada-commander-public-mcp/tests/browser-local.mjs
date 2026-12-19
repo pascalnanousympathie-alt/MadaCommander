@@ -90,7 +90,8 @@ test("mobile dashboard in real Chromium with isolated account and heartbeat fixt
  ({sessionId}=await call("browser_preview_start",{directory:"site",entryFile:"site/index.html",width:390,height:844,enableLocalJs:true}));
  const screen=async()=> (await call("browser_snapshot",{sessionId})).text;
  const first=await screen();
- assert.match(first,/Current\s*Connected/);assert.match(first,/Expired\s*Offline/);
+ assert.match(first,/Current\s*Connected/);assert.match(first,/Offline devices/);assert.doesNotMatch(first,/Expired\s*Offline/);
+ assert.match(first,/Browse folders/);
  assert.match(first,/Reconnect\s*Revoke/);
  await call("browser_click",{sessionId,selector:"#agents .agent:first-child .deviceActions button:first-child"});
  assert.match(await screen(),/New signal received/);
