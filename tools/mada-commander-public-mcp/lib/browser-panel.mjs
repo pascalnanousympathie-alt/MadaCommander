@@ -70,7 +70,7 @@ export function installBrowserPanel(el,invoke){
   if(!data.sessionId||session&&session!==data.sessionId){uncertain=true;throw Error();}
   session=data.sessionId;
   if(stop){uncertain=true;await queue("preview_close",{sessionId:session});uncertain=false;return;}
-  say(21,"🟢 "+data.mode+" · "+(data.title||data.browser||""));
+  say(21,["🟢 "+data.mode,data.title||data.browser].filter(Boolean).join(" · "));
  }
  async function action(k){
   if(busy||get(k).disabled)return;
