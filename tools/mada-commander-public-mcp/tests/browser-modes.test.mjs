@@ -43,7 +43,7 @@ test("synthetic WebDriver transport limits payload, budget, ownership and retrie
 });
 test("panel binds an exact project, confirms start, waits and closes without replay",async()=>{
  assert.match(handoffHtml(),/id="b-panel"/);
- const controls={};const el=id=>controls[id]??={value:"",addEventListener(k,f){this[k]=f},replaceChildren(){},appendChild(){}};
+ const controls={};const el=id=>controls[id]??={value:"",addEventListener(k,f){this[k]=f},options:[],replaceChildren(){this.options=[]},appendChild(o){this.options.push(o)}};
  const b=id=>el("b-"+id);
  const original=globalThis.document;
  globalThis.document={createElement:()=>({})};
@@ -57,11 +57,22 @@ test("panel binds an exact project, confirms start, waits and closes without rep
   if(name==="mada_job_status")return {...result,profile:"extended",status:checks++?"succeeded":"queued",result:{operation:op,data:op==="browser_preview_close"?{closed:true}:{sessionId:"session",mode:"headless"}}};
   op=name.slice(5);return {...result,operation:op,status:"queued"};
  });
- await b("connect").click();b("project").value="1";b("project").change();
+ assert.equal(b("project").options[0].textContent,"Misafidiana tetikasa");
+ assert.equal(b("site").options[0].textContent,"Pejy fitsapana");
+ b("site").value="index";b("lang").value="en";b("lang").change();
+ assert.equal(b("site").value,"index");
+ assert.equal(b("site").options[1].textContent,"Local project · index.html");
+ assert.equal(b("project").options[0].textContent,"Select a project");
+ b("lang").value="mg";b("lang").change();
+ await b("connect").click();
+ assert.match(b("result").textContent,/Misafidiana tetikasa/);
+ b("project").value="1";b("project").change();
  await b("start").click();assert.equal(calls.length,1);
  await b("start").click();await b("start").click();
  await b("poll").click();assert.equal(b("start").disabled,true);
- await b("stop").click();await b("poll").click();await b("poll").click();
+ await b("stop").click();await b("poll").click();
+ assert.equal(b("stop").disabled,true);
+ await b("poll").click();
  assert.equal(calls.filter(x=>x==="mada_browser_preview_start").length,1);
  assert.equal(calls.filter(x=>x==="mada_browser_preview_close").length,1);
  assert.match(b("result").textContent,/Nakatona/);
