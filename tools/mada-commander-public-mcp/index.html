@@ -15,10 +15,16 @@ main{max-width:900px;margin:auto;padding:56px 28px 72px;min-height:calc(100vh - 
 .liveContact::before{content:"";width:10px;height:10px;background:#20d978;box-shadow:0 0 0 3px #20d97828;border-radius:50%;margin-right:8px}
 .deviceActions{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
 #stopCheck[hidden]{display:none}#deviceLang{padding:10px;border:1px solid var(--muted);border-radius:8px;font:inherit}
+html.light{color-scheme:light;--bg:#f5f7fa;--panel:white;--text:#142231;--line:#c8d4df;--muted:#445568;--green:#006635;--red:#9c2034}
+.light .warn{color:#854300}.light .btn:not(.primary),.light .agent,.light pre,.light .terminal,.light .terminal-head,.light .meta,.light .pill:not(.ok):not(.warn){background:white;color:#142231}
+.light a:not(.btn){color:#854300}.light input{background:white;color:#142231}
+#assistant{margin-bottom:18px}#assistant summary{font-weight:650;cursor:pointer}
 </style></head>
 <body>
 <header class="top"><div class="shell"><div class="topbar"><a class="brand" href="#home" aria-label="Mada Commander home"><svg class="logo" viewBox="0 0 256 256" aria-label="Mada Commander" role="img"><path fill="white" d="M35 167V84L43 75H61L101 118L140 75H158L166 84V167L158 176H139V114L101 157L62 114V176H43ZM173 158H214L219 163V170L213 176H173Z"/></svg><span class="brandword">Mada<span class="dot">.</span>Commander</span></a><div class="top-actions"><span class="pill warn" id="heroStatusBadge">CONFIGURATION REQUIRED</span><button type="button" class="btn" id="menuToggle" aria-expanded="false" aria-controls="mainMenu">Menu <span aria-hidden="true">☰</span></button></div></div><nav class="nav" id="mainMenu" aria-label="Main menu" hidden><button type="button" data-view="home" aria-current="page">Home</button><button type="button" data-view="connect">Connect</button><button type="button" data-view="devices">My devices</button><button type="button" data-view="plans">Plans &amp; payment</button><button type="button" data-view="help">Help &amp; status</button></nav></div></header>
 <main>
+<div class="row" style="margin-bottom:16px"><select aria-label="Language for device assistant" id="assistantLanguage"><option value="mg">Malagasy</option><option value="fr">Français</option><option value="en">English</option></select><button class="btn" id="theme" aria-pressed="false">☀ / ☾</button></div>
+<details class="card" id="assistant"><summary id="guideTitle"></summary><ol id="guideSteps"></ol><a class="btn" href="#connect" id="guideConnect"></a> <a class="btn" href="#devices" id="guideDevices"></a></details>
 <section data-page="home" id="home" class="home">
 <div class="home-head"><div class="kicker">Mada Commander Agent</div><h1>Install. Connect. Work.</h1><p>One terminal agent. 190 MCP tools.</p></div>
 <section class="card install" id="installAgent">
@@ -311,6 +317,13 @@ async function refreshConnections(){
 }
 $("refreshConnections").onclick=refreshConnections;
 let agentsRefreshing=false;
+const guides={
+ mg:["Fanombohana sy fanampiana","Apetraho amin’ilay fitaovana ampiasainao ny agent. Midira amin’ny Google ary ampifandraiso amin’ny kaody indray mandeha ao amin’ilay fitaovana ihany.","Ampiasao ny General workspace na sokafy eo an-toerana ny mada-commander projects mba hamoronana na hampidirana projet. Lazao amin’ny chat ny anarany.","Offline? Hamarino ny tambajotra sy ny agent, tsindrio Reconnect. Ny Revoke dia manala ny alalana.","Hampifandray","Fitaovana"],
+ fr:["Démarrage et aide","Installez l’agent sur votre appareil. Connectez-vous avec Google. Utilisez le code unique sur cet appareil uniquement.","Utilisez General workspace ou ouvrez mada-commander projects sur votre appareil pour créer ou importer un projet. Dites son nom dans le chat.","Offline ? Vérifiez le réseau et l’agent puis cliquez sur Reconnect. Revoke retire l’accès.","Associer","Appareils"],
+ en:["Setup and help","Install the agent on your device. Sign in with Google and enter the one-time pairing code on that device only.","Use General workspace or open mada-commander projects on your device to create or import a project. Say its name in chat.","Offline? Check the network and agent, then choose Reconnect. Revoke removes access.","Pair","Devices"]
+};
+$("theme").onclick=()=>$("theme").setAttribute("aria-pressed",String(document.documentElement.classList.toggle("light")));
+$("assistantLanguage").onchange=()=>{$("deviceLang").value=$("assistantLanguage").value;$("deviceLang").onchange();};
 const deviceWords={
  en:["Connected","Waiting for a new signal. If the agent stopped, reopen it on the paired device.","No new signal. Check the device and its network, then retry.","New signal received. Terminal permissions unchanged.","Cancel","Recent agent contact does not enable a shell. Reconnect checks for a new signal without revoking access or replaying jobs.","Your paired agents","Refresh","Paired device unavailable"],
  fr:["Connecté","En attente d’un nouveau signal. Si l’agent est arrêté, relancez-le sur l’appareil associé.","Aucun nouveau signal. Vérifiez le réseau de l’appareil et réessayez.","Nouveau signal reçu. Les droits du terminal restent inchangés.","Annuler","Le point vert indique un contact récent avec l’agent. Reconnect attend un nouveau signal sans ouvrir de terminal ni rejouer de tâche.","Appareils associés","Actualiser","Appareil indisponible"],
@@ -359,6 +372,10 @@ async function reconnectDevice(agent){
 }
 $("stopCheck").onclick=()=>stopCheck();
 $("deviceLang").onchange=()=>{
+ $("assistantLanguage").value=$("deviceLang").value;
+ const g=guides[$("deviceLang").value];
+ $("guideTitle").textContent=g[0];$("guideConnect").textContent=g[4];$("guideDevices").textContent=g[5];
+ $("guideSteps").replaceChildren(...g.slice(1,4).map(text=>{const li=document.createElement("li");li.textContent=text;return li;}));
  $("deviceHelp").textContent=words()[5];$("stopCheck").textContent=words()[4];
  $("pairedHeading").textContent=words()[6];$("refreshAgents").textContent=words()[7];
  expireContacts();

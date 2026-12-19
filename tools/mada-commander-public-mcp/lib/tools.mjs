@@ -193,8 +193,8 @@ export const PUBLIC_TOOLS = Object.freeze([
   {
     name: "mada_list_projects",
     title: "List my connected projects",
-    description: "List only project aliases explicitly registered by this signed-in account's own paired agents. It returns a project alias, display label, branch, short commit hash, and the owning paired-agent ID needed to disambiguate repeated aliases. Local absolute paths, file contents, timestamps, and credentials are never returned.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description: "Match the user’s project by name each time they switch projects. Use the selected online result without asking for IDs. If ambiguous, ask which label or device. Never guess. List only project aliases explicitly registered by this signed-in account's own paired agents. It returns a project alias, display label, branch, short commit hash, and the owning paired-agent ID needed to disambiguate repeated aliases. Local absolute paths, file contents, timestamps, and credentials are never returned.",
+    inputSchema: { type: "object", properties: { projectName: { type:"string", minLength:1, maxLength:120, description:"Optional project name or short selection phrase. Never include paths or secrets." } }, additionalProperties: false },
     outputSchema: {
       type: "object",
       properties: { projects: { type: "array", items: projectSummary } },
@@ -644,7 +644,9 @@ export async function executePublicTool(name, args, principal) {
         "SELECT p.project_id, p.label, p.branch, p.head, a.id AS agent_id, a.last_seen_at FROM mada_public_projects p JOIN mada_public_agents a ON a.id = p.agent_id WHERE a.user_id = $1 AND a.revoked_at IS NULL ORDER BY p.label LIMIT 100",
         [principal.userId]
       );
-      const projects = r.rows.map(p => ({
+      const visible=r.rows.filter(p=>!p.label.startsWith("[Archived] "));
+      const selected=matchProjectNames(visible,args?.projectName);
+      const projects = selected.map(p => ({
         projectId: p.project_id,
         name: p.label,
         branch: p.branch || "",
@@ -652,7 +654,7 @@ export async function executePublicTool(name, args, principal) {
         agentId: p.agent_id,
         agentConnected: Boolean(p.last_seen_at && +new Date(p.last_seen_at) <= Date.now() && Date.now() - new Date(p.last_seen_at).getTime() < 90_000)
       }));
-      return asResult({ projects }, projects.length ? "Found " + projects.length + " project(s)." : "No project is registered. Pair your own agent and add a project locally.");
+      return asResult({ projects }, projects.length ? "Found " + projects.length + " project(s)." : args?.projectName?"No matching project. List available names or use the local project assistant.":"No project is registered. Pair your own agent and add a project locally.");
     }
     case "mada_run_diagnostics": {
       if (!isSafeProjectAlias(args?.projectId)) {
@@ -863,4 +865,15 @@ function safePublicResult(value) {
     try { result = JSON.parse(result); } catch { result = redactSensitive(result); }
   }
   return redactSensitiveStructured(result);
+}
+
+export function matchProjectNames(rows,phrase){
+ if(phrase===undefined)return rows;
+ if(typeof phrase!=="string"||phrase.length>120)return [];
+ const normalize=s=>s.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+ const wanted=normalize(phrase);
+ if(!wanted)return [];
+ const names=p=>[normalize(p.label),normalize(p.project_id)].filter(Boolean);
+ const exact=rows.filter(p=>names(p).includes(wanted));
+ return exact.length?exact:rows.filter(p=>names(p).some(n=>(" "+wanted+" ").includes(" "+n+" ")));
 }
