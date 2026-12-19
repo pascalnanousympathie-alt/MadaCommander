@@ -77,7 +77,7 @@ codex mcp login mada-commander</div><div class="row"><button class="btn" type="b
 </section>
 <section data-page="connect" id="connect" hidden><div class="page-title"><div class="kicker">Setup</div><h1>Connect your agent</h1></div><section class="card"><div class="row"><a class="btn primary disabled" id="login" href="#readiness" aria-disabled="true" tabindex="-1">Sign-in disabled until setup is complete</a><button class="btn hidden" id="logout" type="button">Sign out</button><span class="status warn" id="sessionStatus">Sign-in is disabled until setup is complete.</span></div></section><div class="grid">
 <section class="card"><h2>First-time pairing</h2><p>Already installed? Sign in, create a one-time code and run the pairing command. Pairing does not install the agent. Never share the code.</p><div class="code" id="pairPreview"></div><button class="btn" type="button" id="copyPairPreview">Copy pairing command</button><div class="row"><button class="btn primary" id="pairBtn" disabled>Create pairing code</button></div><div id="pairBlock" class="hidden"><p class="warn">This code expires shortly and can be used once.</p><div class="code" id="pairCode"></div><div class="row"><button class="btn" id="copyPair">Copy code</button></div><p>In the terminal where you installed the agent, run the command and paste your one-time code into the hidden prompt:</p><div class="code" id="pairCommand"></div><div class="row"><button class="btn" id="copyCommand">Copy command</button></div></div></section>
-<section class="card"><h2>2. Register a project locally</h2><p>The local agent holds your project path. The cloud sees only your alias, label, branch and short commit hash.</p><div class="code" id="projectCommand"></div><button class="btn" type="button" id="copyProjectCommand">Copy project command</button><p>Replace the alias, label and path for a project you own or administer. This is required only for new projects.</p></section>
+<section class="card"><h2>2. Choose or create a project</h2><p>The local agent holds your project path. The cloud sees only your alias, label, branch and short commit hash.</p><div class="code" id="projectCommand"></div><button class="btn" type="button" id="copyProjectCommand">Copy project command</button><p>Choose a folder you control, import a ZIP or public GitHub snapshot, or use General workspace. Only approve trusted content. Imports require Python 3.</p></section>
 <section class="card"><h2>3. Start the local agent</h2><p>Keep the agent running while you want the MCP to access your registered project. It polls the service outbound and accepts jobs from your authorized connections.</p><div class="code" id="startCommand"></div><button class="btn primary" type="button" id="copyStart">Copy connection command</button><p>The agent automatically retries after a network outage and resumes using its saved pairing. Keep the process running; stopping it or shutting down the device requires starting it again. Revocation stops reconnection. Stop with Ctrl+C.</p></section>
 </div></section>
 <section data-page="devices" id="devices" hidden class="stack"><div class="page-title"><div class="kicker">Account</div><h1>My devices</h1></div>
@@ -131,7 +131,7 @@ function launchCommand(action,windows){
  const launcher=windows?'& "$env:LOCALAPPDATA\\MadaCommander\\mada-commander.cmd"':'"$HOME/.local/bin/mada-commander"';
  if(action==="run")return launcher+" connect";
  if(action==="pair")return launcher+' pair "'+location.origin+'"';
- if(action==="project-add")return launcher+(windows?' project-add myproject "My project" "C:\\path\\to\\project"':' project-add myproject "My project" "/absolute/path/to/project"');
+ if(action==="projects")return launcher+" projects";
  throw Error("Invalid launcher action");
 }
 function showOS(windows){
@@ -142,7 +142,7 @@ function showOS(windows){
  $("startCommand").textContent=launchCommand("run",windows);
  $("pairPreview").textContent=launchCommand("pair",windows);
  $("pairCommand").textContent=launchCommand("pair",windows);
- $("projectCommand").textContent=launchCommand("project-add",windows);
+ $("projectCommand").textContent=launchCommand("projects",windows);
 }
 $("osUnix").onclick=()=>showOS(false);
 $("osWindows").onclick=()=>showOS(true);
@@ -368,7 +368,12 @@ async function reconnectDevice(agent){
   }
   await new Promise(resolve=>setTimeout(resolve,5000));
  }
- if(ticket===attempt&&epoch===jobSessionEpoch)stopCheck(words()[2]);
+ if(ticket===attempt&&epoch===jobSessionEpoch){
+  stopCheck(words()[2]);
+  const help=document.createElement("a");help.href="#home";help.className="btn";
+  help.textContent=({mg:"Fomba famelomana ny agent",fr:"Relancer sur mon appareil",en:"Start on my device"})[$("deviceLang").value];
+  $("checkMessage").append(" ",help);
+ }
 }
 $("stopCheck").onclick=()=>stopCheck();
 $("deviceLang").onchange=()=>{

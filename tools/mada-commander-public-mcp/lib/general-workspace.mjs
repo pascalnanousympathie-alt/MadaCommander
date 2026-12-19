@@ -153,6 +153,10 @@ export async function manageProjects(home,config,save){
  const rl=createInterface({input:process.stdin,output:process.stdout});
  const ask=async text=>(await rl.question(text+" ")).trim();
  try{
+  if(!config.projects.some(p=>p.projectId==="workspace")){
+   const existing=await fs.lstat(path.join(home,"MadaWorkspace")).catch(e=>{if(e.code!=="ENOENT")throw e;});
+   if(existing&&(await ask("Autoriser le dossier MadaWorkspace existant et ses sous-dossiers pour cet agent ? [oui/N]"))!=="oui")return;
+  }
   const result=await prepareGeneralWorkspace(home,config.projects);
   config.projects=result.projects;
   if(result.created)await save(config);

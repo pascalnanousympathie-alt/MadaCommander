@@ -54,3 +54,45 @@ test("private Chromium session implements all 14 operations on a real local prev
  assert.deepEqual([...seen].sort(),Object.keys(browserOperations).sort());
  console.log("BROWSER_OPERATIONS_VERIFIED",seen.size,JSON.stringify({screenshotBytes:shot.bytes,sha256:shot.sha256}));
 });
+
+test("mobile dashboard in real Chromium with isolated account and heartbeat fixtures",async t=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),"mada-contact-ui-"));
+ const before=process.env.MADA_ENABLE_BROWSER_QA;
+ const p={agentId:"fixture",projectId:"contact",path:root};
+ const call=(op,args)=>runExtra(p,{op,args});
+ let sessionId;
+ t.after(async()=>{
+  if(sessionId)await call("browser_preview_close",{sessionId}).catch(()=>{});
+  if(before===undefined)delete process.env.MADA_ENABLE_BROWSER_QA;else process.env.MADA_ENABLE_BROWSER_QA=before;
+  await fs.rm(root,{recursive:true,force:true});
+ });
+ // Keep the dashboard logic. Replace the network client and omit unrelated setup help.
+ const html=(await fs.readFile(new URL("../index.html",import.meta.url),"utf8"))
+  .replace(/<h2>Installation help<\/h2>.*?<footer/,"</section><footer")
+  .replace(/async function api\(url,.*?\n}/s,"async function api(url){return (await fetch(url)).json();}");
+ const fixture=`<script>
+ location.hash="devices";
+ let tick=0;
+ window.fetch=async url=>{
+  const stamp=Date.now()+(++tick);
+  const agent=(id,age)=>({name:id,agentId:id,connected:true,lastSeenAt:new Date(stamp-age).toISOString()});
+  const data={
+   "/api/health":{ready:true},"/api/auth/session":{authenticated:true,email:"fixture@example.invalid"},
+   "/api/plan":{remaining:null,used:0},"/api/jobs":{jobs:[]},"/api/oauth/connections":{connections:[]},
+   "/api/agent/list":{serverTime:stamp,agents:[agent("Current",0),agent("Expired",120000)]}
+  };
+  return new Response(JSON.stringify(data[url]||{}));
+ };
+ </script>`;
+ await fs.mkdir(path.join(root,"site"));
+ await fs.writeFile(path.join(root,"site","index.html"),html.replace("<script>",()=>fixture+"<script>"));
+ process.env.MADA_ENABLE_BROWSER_QA="1";
+ ({sessionId}=await call("browser_preview_start",{directory:"site",entryFile:"site/index.html",width:390,height:844,enableLocalJs:true}));
+ const screen=async()=> (await call("browser_snapshot",{sessionId})).text;
+ const first=await screen();
+ assert.match(first,/Current\s*Connected/);assert.match(first,/Expired\s*Offline/);
+ assert.match(first,/Reconnect\s*Revoke/);
+ await call("browser_click",{sessionId,selector:"#agents .agent:first-child .deviceActions button:first-child"});
+ assert.match(await screen(),/New signal received/);
+ console.log("CONTACT_UI_CHROMIUM_FIXTURE_VERIFIED");
+});

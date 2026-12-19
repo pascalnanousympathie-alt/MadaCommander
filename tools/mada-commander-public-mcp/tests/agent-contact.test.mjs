@@ -34,7 +34,7 @@ test("dashboard ignores future, stale, invalid and disconnected samples",()=>{
 test("manual retry requires a newer contact for the same pairing and respects cancellation",async()=>{
  const a={agentId:"a",name:"Test",connected:true,lastSeenAt:new Date(2000).toISOString()};
  for(const mode of ["other","fresh","stale","cancel"]){
-  const el={},env={attempt:0,signedIn:true,jobSessionEpoch:1,words:()=>["","","timeout","new"],$:()=>el,
+  const el={value:"en",append(){}},env={document:{createElement:()=>({})},attempt:0,signedIn:true,jobSessionEpoch:1,words:()=>["","","timeout","new"],$:()=>el,
    setTimeout:f=>f(),stopCheck:m=>{el.result=m;},refreshAgents:async()=>{
     if(mode==="cancel")env.attempt++;
     env.dashboardAgents=[{...a,lastSeenAt:mode==="fresh"?new Date(3000).toISOString():a.lastSeenAt},{...a,agentId:"b",lastSeenAt:new Date(4000).toISOString()}];return true;
@@ -42,4 +42,10 @@ test("manual retry requires a newer contact for the same pairing and respects ca
   await vm.runInNewContext("("+js.slice(js.indexOf("async function reconnectDevice"),js.indexOf('$("stopCheck").onclick'))+")",env)(a);
   assert.equal(el.result,mode==="cancel"?undefined:mode==="fresh"?"Test · new":"timeout");
  }
+});
+test("local assistant and connect use a complete launcher path on both systems",()=>{
+ const launch=vm.runInNewContext("("+js.slice(js.indexOf("function launchCommand"),js.indexOf("function showOS"))+")");
+ assert.equal(launch("projects",true),'& "$env:LOCALAPPDATA\\MadaCommander\\mada-commander.cmd" projects');
+ assert.equal(launch("projects",false),'"$HOME/.local/bin/mada-commander" projects');
+ assert.match(launch("run",false),/ connect$/);
 });

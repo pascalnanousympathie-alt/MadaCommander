@@ -22,3 +22,11 @@ test("manual connector check uses only status, pins initialized host and rejects
  const late=nodes.checkBridge.click();nodes.cancel.click();const text=nodes.message.textContent;
  reply(sent.at(-1).m.id,{structuredContent:{agents:[]}});await late;assert.equal(nodes.message.textContent,text);
 });
+import {panelOrigin,connectionPage,handoffResource} from "../lib/secure-handoff.mjs";
+test("unconfigured preview stays on its own deployment without changing trusted issuers",()=>{
+ const base="https://other.invalid",env={VERCEL_ENV:"preview",VERCEL_BRANCH_URL:"sample-branch.vercel.app"};
+ const origin=panelOrigin(base,env);
+ assert.equal(origin,"https://sample-branch.vercel.app");
+ for(const page of [connectionPage(origin),handoffResource(origin).contents[0].text])assert.ok(page.includes(origin+"/#connect")&&!page.includes(base));
+ for(const override of [{VERCEL_ENV:"production"},{VERCEL_BRANCH_URL:"sample.vercel.app.example.com"},{MADA_COMMANDER_DATABASE_URL:"configured"},{GOOGLE_OAUTH_CLIENT_ID:"configured"}])assert.equal(panelOrigin(base,{...env,...override}),base);
+});

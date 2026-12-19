@@ -17,7 +17,7 @@ import {
   safeEqual, setSecurityHeaders
 } from "../lib/security.mjs";
 import { PUBLIC_TOOLS, authChallenge, executePublicTool } from "../lib/tools.mjs";
-import { HANDOFF_URI, handoffTools, handoffResourceInfo, handoffResource, connectionPage } from "../lib/secure-handoff.mjs";
+import { HANDOFF_URI, panelOrigin, handoffTools, handoffResourceInfo, handoffResource, connectionPage } from "../lib/secure-handoff.mjs";
 import { additionalCimdClient, additionalCimdEnabled, additionalCimdRedirect, additionalCimdRedirectMatches, managedClient, managedClients, managedRedirectAllowed, clientDisabled, approvedClientLabel } from "../lib/oauth-client-compat.mjs";
 
 const COOKIE_NAME = "mada_commander_session";
@@ -398,7 +398,7 @@ async function handleMcp(req, res, url) {
   if (body.method === "resources/templates/list") return send(res, 200, mcpResult(body.id, { resourceTemplates: [] }));
   if (body.method === "resources/read") {
     if (body.params?.uri !== HANDOFF_URI) return send(res, 200, mcpError(body.id, -32002, "Unknown resource."));
-    return send(res, 200, mcpResult(body.id, handoffResource(publicBaseOrNull() || undefined)));
+    return send(res, 200, mcpResult(body.id, handoffResource(panelOrigin(publicBaseOrNull()) || undefined)));
   }
   if (body.method !== "tools/call") {
     return send(res, 200, mcpError(body.id, -32601, "Method not found."));
@@ -1411,7 +1411,7 @@ export async function handleRequest(req, res) {
       case "connection":
         if (req.method !== "GET") return jsonError(res, 405, "method_not_allowed");
         if (!base) return jsonError(res, 503, "temporarily_unavailable");
-        return html(res, 200, connectionPage(base));
+        return html(res, 200, connectionPage(panelOrigin(base)));
       case "home": return await serveStatic(res, "index.html");
       case "privacy": return await serveStatic(res, "privacy.html");
       case "terms": return await serveStatic(res, "terms.html");

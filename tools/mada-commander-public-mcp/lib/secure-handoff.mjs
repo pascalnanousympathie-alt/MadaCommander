@@ -177,6 +177,14 @@ function browserMain(standalone,destinations,resolve,installPortal,commands,pars
     resize();if(typeof ResizeObserver==="function")new ResizeObserver(resize).observe(document.body);
   }).catch(()=>{});
 }
+// A credential-free Vercel preview may inherit a different branch's default.
+// Use only the deployment environment, never an incoming Host header.
+// Leave the configured OAuth issuer and authenticated deployments untouched.
+export function panelOrigin(base,env=process.env){
+ if(env.VERCEL_ENV!=="preview"||env.MADA_COMMANDER_DATABASE_URL||env.GOOGLE_OAUTH_CLIENT_ID||env.GOOGLE_OAUTH_CLIENT_SECRET)return base;
+ const host=env.VERCEL_BRANCH_URL;
+ return typeof host==="string"&&/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]\.vercel\.app$/.test(host)?"https://"+host:base;
+}
 export function handoffHtml(){return renderPanel(false,DESTINATIONS);}
 export function connectionPage(origin){return renderPanel(true,forOrigin(origin));}
 function forOrigin(origin){
