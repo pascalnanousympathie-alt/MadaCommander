@@ -2,6 +2,11 @@ name: Free agent reconnect and offline update
 on:
   push:
     branches: [fix/free-mcp-reconnect-20261220]
+    paths:
+      - 'tools/mada-commander-public-mcp/agent.mjs'
+      - 'tools/mada-commander-public-mcp/lib/**'
+      - 'tools/mada-commander-public-mcp/package*.json'
+      - 'tools/mada-commander-public-mcp/tests/agent*.test.mjs'
 permissions:
   contents: read
 jobs:

@@ -314,7 +314,8 @@ async function refreshAgents(){
  try{
   const d=await api("/api/agent/list");
   if(!signedIn||epoch!==jobSessionEpoch)return false;
-  dashboardAgents=Array.isArray(d.agents)?d.agents:[];
+  if(!Array.isArray(d?.agents))throw new Error("Device list unavailable. Refresh to retry.");
+  dashboardAgents=d.agents;
   dashboardAgentsReady=true;
   $("agentsStatus").className="status";
   $("agentsStatus").textContent=dashboardAgents.length?dashboardAgents.length+" paired agent(s).":"No paired agent yet.";
@@ -333,7 +334,7 @@ async function refreshAgents(){
   renderDashboardSummary();
   return true;
  }catch(e){
-  if(epoch===jobSessionEpoch){dashboardAgentsReady=false;renderDashboardSummary();$("agentsStatus").textContent=e.message;$("agentsStatus").className="status err";}
+  if(epoch===jobSessionEpoch){$("agents").replaceChildren();dashboardAgents=[];dashboardAgentsReady=false;renderDashboardSummary();$("agentsStatus").textContent=e.message;$("agentsStatus").className="status err";}
   return false;
  }finally{agentsRefreshing=false;}
 }
@@ -343,8 +344,9 @@ async function refreshJobs(){
  jobsRefreshing=true;const epoch=jobSessionEpoch;$("refreshJobs").disabled=true;
  try{
   const d=await api("/api/jobs");
-  if(!signedIn||epoch!==jobSessionEpoch)return;
-  const jobs=Array.isArray(d.jobs)?d.jobs:[];
+  if(!signedIn||epoch!==jobSessionEpoch)return false;
+  if(!Array.isArray(d?.jobs))throw new Error("Job history unavailable.");
+  const jobs=d.jobs;
   dashboardJobs=jobs;dashboardJobsReady=true;
   const counts={queued:0,running:0,succeeded:0,failed:0,cancelled:0};
   for(const j of jobs)if(Object.hasOwn(counts,j.status))counts[j.status]++;
@@ -379,8 +381,9 @@ async function refreshJobs(){
    }
    $("jobs").append(row);
   }
+  return true;
  }catch{
-  if(epoch===jobSessionEpoch){dashboardJobsReady=false;renderDashboardSummary();$("jobsStatus").textContent="Job history unavailable. Refresh to retry.";}
+  if(epoch===jobSessionEpoch){$("jobs").replaceChildren();dashboardJobs=[];dashboardJobsReady=false;renderDashboardSummary();$("jobsStatus").textContent="Job history unavailable. Refresh to retry.";}
   return false;
  }finally{jobsRefreshing=false;$("refreshJobs").disabled=!signedIn;}
 }
