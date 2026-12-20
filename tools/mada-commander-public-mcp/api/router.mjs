@@ -1,3 +1,4 @@
+import {previewLinks} from "../lib/preview-links.mjs";
 // Vercel bundles this handler without the root manifest. Catalogue CI checks parity.
 const serverVersion = "0.2.1";
 import {routing,routedName} from "../lib/agent-routing.mjs";
@@ -1420,7 +1421,7 @@ async function serveStatic(res, file) {
   const allowed = new Set(["index.html", "privacy.html", "terms.html", "support.html"]);
   if (!allowed.has(file)) return send(res, 404, { error: "not_found" });
   const text = await fs.readFile(path.join(PACKAGE_ROOT, file), "utf8");
-  return html(res, 200, text);
+  return html(res, 200, previewLinks(text));
 }
 
 export async function handleRequest(req, res) {

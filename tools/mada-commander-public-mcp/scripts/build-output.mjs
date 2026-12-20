@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {previewLinks} from "../lib/preview-links.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,7 +11,8 @@ const PAGES = ["index.html", "privacy.html", "support.html", "terms.html"];
 
 await fs.mkdir(OUTPUT, { recursive: true });
 for (const page of PAGES) {
-  await fs.copyFile(path.join(ROOT, page), path.join(OUTPUT, page));
+  const source = await fs.readFile(path.join(ROOT, page), "utf8");
+  await fs.writeFile(path.join(OUTPUT, page), previewLinks(source));
 }
 console.log(`Prepared ${PAGES.length} public HTML pages for the Vercel output directory.`);
 
