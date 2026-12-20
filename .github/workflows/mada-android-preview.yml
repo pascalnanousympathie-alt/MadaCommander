@@ -73,6 +73,7 @@ jobs:
               cat > AndroidManifest.xml <<'XML'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.mada.qa">
            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="27"/>
+           <uses-permission android:name="android.permission.INTERNET"/>
            <application android:label="Mada QA">
             <activity android:name=".Demo" android:exported="true">
              <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="example.org"/></intent-filter>
@@ -97,11 +98,17 @@ jobs:
                if(image.compress(android.graphics.Bitmap.CompressFormat.PNG,90,out))android.util.Log.i("MadaCheck","OFFSCREEN_TITLE_AND_PNG "+out.size());
                image.recycle();
                setContentView(view);
-               android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK");
+               view.post(() -> view.loadUrl("http://127.0.0.1:8765/visible.html"));
+              } else if ("http://127.0.0.1:8765/visible.html".equals(url) && "Mada visible 27".equals(view.getTitle())) {
+               view.postVisualStateCallback(27,new android.webkit.WebView.VisualStateCallback(){
+                public void onComplete(long id){
+                 if(view.isShown() && id==27) android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK HTTP_VISIBLE_TITLE_AND_FRAME");
+                }
+               });
               }
              }
             });
-            v.loadData("<title>Mada QA</title><h1>Local Android QA</h1>","text/html","UTF-8");
+            v.loadUrl("http://127.0.0.1:8765/offscreen.html");
            }
           }
           JAVA
@@ -115,6 +122,14 @@ jobs:
               adb install qa.apk
             )
           fi
+          pages=$(mktemp -d)
+          echo '<title>Mada QA</title><h1>Local Android QA</h1>' > "$pages/offscreen.html"
+          echo '<title>Mada visible 27</title><h1>Visible Android 8.1</h1>' > "$pages/visible.html"
+          python3 -m http.server 8765 --directory "$pages" --bind 127.0.0.1 > "$RUNNER_TEMP/http.log" 2>&1 &
+          http_pid=$!
+          trap 'kill "$http_pid" || true; timeout 10 adb emu kill >/dev/null 2>&1 || true' EXIT
+          adb reverse tcp:8765 tcp:8765
+          curl --retry 5 --retry-connrefused -fsS http://127.0.0.1:8765/ >/dev/null
           node --input-type=module <<'JS'
           import {visibleArgs} from "./lib/browser-modes.mjs";
           import {execFileSync as exec} from "node:child_process";
@@ -150,6 +165,10 @@ jobs:
           const evidence=adb("logcat","-d","-s","MadaCheck:I");
           console.log(evidence);assert.match(evidence,/OFFSCREEN_TITLE_AND_PNG [1-9]/);
           console.log(await waitForFocus(/org\.mada\.qa/));
+          assert.match(evidence,/HTTP_VISIBLE_TITLE_AND_FRAME/);
+          const frame=exec("adb",["exec-out","screencap","-p"],{maxBuffer:8000000});
+          assert.equal(frame.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+          console.log("WebView visible PNG",frame.length);
           const result=adb("shell","am",...args);
           assert.match(result,/Starting: Intent/);
           assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
@@ -161,3 +180,5 @@ jobs:
           assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
           console.log("Android foreground and PNG verified",png.length,"bytes. Page content not asserted.");
           JS
+          grep -F 'GET /offscreen.html HTTP/1.1" 200' "$RUNNER_TEMP/http.log"
+          grep -F 'GET /visible.html HTTP/1.1" 200' "$RUNNER_TEMP/http.log"
