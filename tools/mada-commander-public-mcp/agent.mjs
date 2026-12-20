@@ -223,7 +223,10 @@ async function claimAndExecute(config,journal) {
       else if (job.profile === "extended") {
         const context={...project,agentId:config.agentId,transferStateDir:STATE_DIR,transferServer:config.serverBaseUrl};
         // Same paired Preview only. Never send the agent token to another origin.
-        if(request.op==="browser_preview_start"&&config.serverBaseUrl==="https://mada-commander-public-mcp-git-preview-agent-conta-8bc995-nanou3.vercel.app"){
+        if(request.op==="browser_preview_start"&&[
+          "https://mada-commander-public-mcp-git-preview-agent-conta-8bc995-nanou3.vercel.app",
+          "https://mada-commander-public-mcp-git-fix-v4-bounded-reco-b61fca-nanou3.vercel.app"
+        ].includes(config.serverBaseUrl)){
           context.previewCloud=site=>api(config.serverBaseUrl,"/api/cloud",config.agentToken,{site,confirmed:true},29000);
         }
         result={operation:request.op,data:await runExtra(context,request)};
