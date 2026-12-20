@@ -69,7 +69,7 @@ function validateBase(input) {
   return u.origin;
 }
 
-async function api(base, route, token, payload) {
+async function api(base, route, token, payload, timeoutMs=12000) {
   const headers = { accept: "application/json" };
   if (payload !== undefined) headers["content-type"] = "application/json";
   if (token) headers.authorization = "Bearer " + token;
@@ -78,7 +78,7 @@ async function api(base, route, token, payload) {
     response=await fetch(base + route,{
       method:payload===undefined?"GET":"POST",headers,
       body:payload===undefined?undefined:JSON.stringify(payload),
-      redirect:"error",signal:AbortSignal.timeout(12000)
+      redirect:"error",signal:AbortSignal.timeout(timeoutMs)
     });
   }catch{throw new AgentRequestError("Service unreachable or connection timed out.");}
   if(!response.ok){
@@ -220,7 +220,14 @@ async function claimAndExecute(config,journal) {
     try {
       const request = job.request && typeof job.request === "object" && !Array.isArray(job.request) ? job.request : {};
       if (ALLOWED_PROFILES.has(job.profile)) result = await runDiagnostic(job.profile, project);
-      else if (job.profile === "extended") result = {operation:request.op,data:await runExtra({...project,agentId:config.agentId,transferStateDir:STATE_DIR,transferServer:config.serverBaseUrl},request)};
+      else if (job.profile === "extended") {
+        const context={...project,agentId:config.agentId,transferStateDir:STATE_DIR,transferServer:config.serverBaseUrl};
+        // Same paired Preview only. Never send the agent token to another origin.
+        if(request.op==="browser_preview_start"&&config.serverBaseUrl==="https://mada-commander-public-mcp-git-preview-agent-conta-8bc995-nanou3.vercel.app"){
+          context.previewCloud=site=>api(config.serverBaseUrl,"/api/cloud",config.agentToken,{site,confirmed:true},29000);
+        }
+        result={operation:request.op,data:await runExtra(context,request)};
+      }
       else if (job.profile === "workspace_list") result = await workspaceList(project, request.relativeDirectory || "");
       else if (job.profile === "workspace_read") result = await workspaceRead(project, request.relativeFile);
       else if (job.profile === "workspace_write") result = await workspaceWrite(project, request.relativeFile, request.content);
@@ -489,4 +496,3 @@ main().catch(error => {
   console.error("Mada Commander agent:", error.message || "failed");
   process.exitCode = 1;
 });
-

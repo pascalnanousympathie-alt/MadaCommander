@@ -239,16 +239,43 @@ async function screenshot(project,s,name){
  await fs.writeFile(target,b,{flag:"wx",mode:0o600});
  return {...await binaryChecksum(project,name),width:s.width,height:s.height,privatePreview:true};
 }
+// A Preview function closes Chromium after each render. Keep only the bounded
+// public result for the same owner, never a remote handle or bearer token.
+let preview=null;
+async function renderPreview(project,owner,site){
+ if(preview||!["example","mada"].includes(site))fail("Cloud unavailable");
+ const current=preview={owner,id:randomUUID(),busy:true};
+ try{
+  const data=await project.previewCloud(site);
+  if(data?.mode!=="cloud"||data.oneShot!==true||!["Example Domain","Mada Commander","Other page"].includes(data.title))fail("Invalid cloud response");
+  current.result={sessionId:current.id,mode:"cloud",title:data.title,oneShot:true,expiresAt:new Date(Date.now()+120000).toISOString()};
+  current.busy=false;
+  current.timer=setTimeout(()=>{if(preview===current)preview=null},120000);
+  current.timer.unref();return {...current.result};
+ }catch{preview=null;fail("Cloud Preview unavailable or quota reached")}
+}
 export async function runBrowser(project,owner,op,a){
  if(op==="browser_preview_start"){
   const mode=a.mode??"headless";
-  if(mode==="probe")return diagnose(executable);
+  if(mode==="probe"){
+   const info=await diagnose(executable);
+   if(project.previewCloud&&!process.env.MADA_WEBDRIVER_ORIGIN)info.cloud="untested";
+   return info;
+  }
   if(mode==="visible"||mode==="cloud"){
    if(a.confirmed!==true||!a.site||a.entryFile!=="@demo"||a.directory!=="."||a.enableLocalJs)fail("Confirm the public-only browser request");
-   return mode==="visible"?visible(a.site):cloud.start(owner,a.site);
+   if(mode==="visible")return visible(a.site);
+   if(project.previewCloud&&!process.env.MADA_WEBDRIVER_ORIGIN)return renderPreview(project,owner,a.site);
+   return cloud.start(owner,a.site);
   }
   if(!["auto","headless"].includes(mode)||a.site!==undefined)fail("Local QA only; choose an external mode explicitly");
   return start(project,owner,a);
+ }
+ if(preview&&preview.id===a.sessionId){
+  if(preview.busy||preview.owner!==owner||Date.parse(preview.result.expiresAt)<=Date.now())fail("Cloud result unavailable");
+  if(op==="browser_preview_close"){clearTimeout(preview.timer);preview=null;return {mode:"cloud",closed:true}}
+  if(op==="browser_preview_status"||op==="browser_snapshot")return {...preview.result};
+  fail("Read-only cloud result");
  }
  const remote=await cloud.operation(owner,a.sessionId,op);
  if(remote)return remote;

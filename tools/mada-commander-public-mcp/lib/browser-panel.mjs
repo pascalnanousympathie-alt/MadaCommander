@@ -70,7 +70,7 @@ export function installBrowserPanel(el,invoke){
   if(!data.sessionId||session&&session!==data.sessionId){uncertain=true;throw Error();}
   session=data.sessionId;
   if(stop){uncertain=true;await queue("preview_close",{sessionId:session});uncertain=false;return;}
-  say(21,["🟢 "+data.mode,data.title||data.browser].filter(Boolean).join(" · "));
+  say(21,["🟢 "+data.mode,data.title||data.browser,data.oneShot?({mg:"Valiny voatahiry · 2 min",en:"Saved result · 2 min",fr:"Résultat conservé · 2 min"})[lang.value]:null].filter(Boolean).join(" · "));
  }
  async function action(k){
   if(busy||get(k).disabled)return;
