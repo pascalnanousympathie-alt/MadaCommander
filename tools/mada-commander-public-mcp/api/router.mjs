@@ -1,5 +1,5 @@
-import {createRequire} from "node:module";
-const serverVersion = createRequire(import.meta.url)("../package.json").version;
+// Vercel bundles this handler without the root manifest. Catalogue CI checks parity.
+const serverVersion = "0.2.1";
 import {routing,routedName} from "../lib/agent-routing.mjs";
 import {admit,usage,billing,testBilling} from "../lib/plans.mjs";
 import {papiSandboxConfig,approvedPapiCheckout} from "../lib/papi-client.mjs";
