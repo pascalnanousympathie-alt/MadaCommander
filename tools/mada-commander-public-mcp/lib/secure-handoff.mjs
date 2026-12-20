@@ -233,7 +233,7 @@ export function handoffResource(origin=new URL(MADA).origin,uri=HANDOFF_URI){
   const destinations=forOrigin(origin);
   return {contents:[{uri,mimeType:HANDOFF_MIME,text:renderPanel(false,destinations),_meta:{
     ui:{domain:origin,prefersBorder:true,csp:{connectDomains:[],resourceDomains:[],frameDomains:[]}},
-    "openai/widgetCSP":{redirect_domains:[...new Set(Object.values(destinations).flatMap(row=>Object.values(row).map(v=>new URL(v).origin)))]},
+    "openai/widgetCSP":{connect_domains:[],resource_domains:[],frame_domains:[],redirect_domains:[...new Set(Object.values(destinations).flatMap(row=>Object.values(row).map(v=>new URL(v).origin)))]},
     "openai/widgetDescription":"Choose a nonsecret authentication method or explicitly confirm a nonsecret command in a locally opted-in terminal session. No secrets are accepted; execution status comes from the existing authorized job tools."
   }}]};
 }

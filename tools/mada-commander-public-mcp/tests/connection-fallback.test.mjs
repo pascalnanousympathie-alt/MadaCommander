@@ -20,6 +20,8 @@ test('Text-only clients receive a same-environment guide with no change to the o
   for(const text of [result.structuredContent.pairing,result.content[0].text]){
     assert.ok(text.includes(origin+'/connection.html'));
   }
+  assert.ok(result.content[0].text.includes('[Guide de connexion Mada Commander]('+origin+'/connection.html)'));
+  assert.match(result.content[0].text,/Never claim the panel is visible/);
   const server=createServer(handler);
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));
@@ -44,6 +46,9 @@ test('Host and standalone guide stay on Preview, with no input or terminal on th
   const widget=handoffResource(origin).contents[0];
   assert.equal(widget._meta.ui.domain,origin);
   assert.ok(widget._meta['openai/widgetCSP'].redirect_domains.includes(origin));
+  for (const key of ['connect_domains','resource_domains','frame_domains']) {
+    assert.deepEqual(widget._meta['openai/widgetCSP'][key],[]);
+  }
   for(const html of [widget.text,connectionPage(origin)]){
     assert.ok(html.includes(origin+'/#connect'));
     assert.ok(!html.includes('mada-commander-public-mcp.vercel.app'));
