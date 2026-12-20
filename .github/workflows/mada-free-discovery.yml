@@ -1,0 +1,40 @@
+name: Free MCP public metadata and dashboard checks
+on:
+  push:
+    branches: [fix/free-mcp-reconnect-20261220]
+    paths:
+      - 'tools/mada-commander-public-mcp/scripts/check-free-discovery.mjs'
+      - 'tools/mada-commander-public-mcp/tests/dashboard-live-status.test.mjs'
+      - '.github/workflows/mada-free-discovery.yml'
+permissions:
+  contents: read
+jobs:
+  discovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: tools/mada-commander-public-mcp
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund --ignore-scripts
+      - name: Verify dashboard timestamps, partial refresh and stale session isolation
+        run: node --test tests/dashboard-live-status.test.mjs
+      - name: Initialize MCP 2025-06-18 and ping the canonical endpoint
+        if: success() || failure()
+        run: node scripts/check-free-discovery.mjs initialize
+      - name: List 190 distinct tools and verify schemas, OAuth and consent hints
+        if: success() || failure()
+        run: node scripts/check-free-discovery.mjs catalogue
+      - name: Confirm HTTP 401 before any anonymous device status call
+        if: success() || failure()
+        run: node scripts/check-free-discovery.mjs authorization
+      - name: Verify current 0.1.8 manifest and archive availability
+        if: success() || failure()
+        run: node scripts/check-free-discovery.mjs release
