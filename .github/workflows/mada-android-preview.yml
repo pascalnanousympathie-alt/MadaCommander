@@ -61,6 +61,8 @@ jobs:
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 27
           sleep 20
           adb shell svc power stayon true
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard || true
           adb shell input keyevent 82
           adb shell wm size
           adb shell getprop sys.boot_completed
@@ -73,6 +75,7 @@ jobs:
               jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
               cat > AndroidManifest.xml <<'XML'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.mada.qa">
+           <uses-permission android:name="android.permission.INTERNET"/>
            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="27"/>
            <application android:hardwareAccelerated="false" android:label="Mada QA">
             <activity android:name=".Demo" android:exported="true">
@@ -91,6 +94,24 @@ jobs:
             android.webkit.WebView v=new android.webkit.WebView(this);
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             setContentView(v);
+            if(getIntent().getBooleanExtra("check_https",false)){
+             v.getSettings().setAllowFileAccess(false);
+             v.getSettings().setAllowContentAccess(false);
+             v.getSettings().setBlockNetworkImage(true);
+             v.setWebViewClient(new android.webkit.WebViewClient(){
+              @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView web,android.webkit.WebResourceRequest req){
+               if(req.isForMainFrame() && "https://example.org/".equals(req.getUrl().toString()))return null;
+               return new android.webkit.WebResourceResponse("text/plain","UTF-8",null);
+              }
+              @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView web,android.webkit.WebResourceRequest req){return true;}
+              @Override public void onPageFinished(android.webkit.WebView web,String url){
+               if("https://example.org/".equals(url) && "Example Domain".equals(web.getTitle()))
+                android.util.Log.i("MadaCheck","HTTPS_TITLE_OK");
+              }
+             });
+             v.loadUrl("https://example.org/");
+             return;
+            }
             v.setWebViewClient(new android.webkit.WebViewClient(){
              @Override public void onPageFinished(android.webkit.WebView view,String url){
               android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK "+view.getTitle());
@@ -198,6 +219,18 @@ jobs:
           const viewEvidence=adb("logcat","-d","-s","MadaCheck:I");
           console.log(viewEvidence,"System framebuffer verified:",painted);
           assert.ok(painted||viewEvidence.includes("WEBVIEW_RENDER_OK"),"neither the system nor the WebView produced the page pixels");
+          // A real network check is separate from the local paint oracle.
+          adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true");
+          await waitForFocus(/org\.mada\.qa/);
+          let https=false;
+          for(let i=0;i<15;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("HTTPS_TITLE_OK")){https=true;break}
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "Android WebView API 27 • HTTPS Example Domain title = "+https+" • Local system framebuffer = "+painted+"\n");
+          console.log("ANDROID_HTTPS_TITLE",https);
+          assert.ok(https,"WebView did not confirm the real HTTPS page title");
           const result=adb("shell","am",...args);
           assert.match(result,/Starting: Intent/);
           assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);

@@ -1,3 +1,4 @@
+import {createRequire} from 'node:module';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -25,6 +26,8 @@ test('MCP catalogue and anonymous access', async t => {
     assert.equal(body.id, id);
     return {res, body};
   }
+  const init = await rpc(0,'initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'qa',version:'1'}});
+  assert.equal(init.body.result.serverInfo.version, createRequire(import.meta.url)('../package.json').version);
   const {res,body} = await rpc(1,'tools/list',{});
   assert.equal(res.status,200);
   const tools = body.result.tools;
@@ -37,6 +40,10 @@ test('MCP catalogue and anonymous access', async t => {
     assert.equal(s.type,'object',name);
     assert.equal(s.additionalProperties,false,name);
     for (const key of s.required ?? []) assert.ok(Object.hasOwn(s.properties,key),name);
+    assert.equal(tool.outputSchema.type,'object',name);
+    for(const key of tool.outputSchema.required ?? []) assert.ok(Object.hasOwn(tool.outputSchema.properties,key),name);
+    for(const key of ['destructiveHint','readOnlyHint','openWorldHint']) assert.equal(typeof tool.annotations[key],'boolean',name);
+    assert.ok(!(tool.annotations.destructiveHint && tool.annotations.readOnlyHint),name);
     const attempt = await rpc(index+2,'tools/call',{name,arguments:{}});
     assert.equal(attempt.res.status,401,name);
     assert.equal(attempt.body.error.code,-32001,name);

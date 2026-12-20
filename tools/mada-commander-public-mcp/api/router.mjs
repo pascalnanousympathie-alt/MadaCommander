@@ -1,3 +1,5 @@
+import {createRequire} from "node:module";
+const serverVersion = createRequire(import.meta.url)("../package.json").version;
 import {routing,routedName} from "../lib/agent-routing.mjs";
 import {admit,usage,billing,testBilling} from "../lib/plans.mjs";
 import {papiSandboxConfig,approvedPapiCheckout} from "../lib/papi-client.mjs";
@@ -386,7 +388,7 @@ async function handleMcp(req, res, url) {
     return send(res, 200, mcpResult(body.id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } },
-      serverInfo: { name: "mada-commander-public", version: "0.1.9" },
+      serverInfo: { name: "mada-commander-public", version: serverVersion },
       instructions: "For password, OTP, recovery, API-key setup or login blockers, use mada_connection_help to open the nonsecret secure interaction panel; never request credentials in chat, MCP arguments, or logs. Verify completion independently. Mada Commander only works on projects registered by the signed-in user's own paired local agent. mada_run_command supports an explicit allowlist of command executables with separately passed arguments and no shell parsing; the commands can still modify files or use the paired user's network permissions. Full shell and optional interactive sessions have device permissions. Never include credentials in inputs. The registered workspace is the starting directory, not a sandbox."
     }));
   }

@@ -158,7 +158,7 @@ test("WebDriver and v4.2 panel on isolated Chrome", {timeout:45000,skip:process.
   if(u.pathname==="/session"){
    body.capabilities.alwaysMatch["goog:chromeOptions"]={
     binary:process.env.MADA_CHROMIUM_EXECUTABLE,
-    args:["--headless=new","--disable-background-networking","--disable-sync","--disable-extensions","--host-resolver-rules=MAP * ~NOTFOUND","--window-size=500,850"]
+    args:["--remote-debugging-pipe","--headless=new","--disable-background-networking","--disable-sync","--disable-extensions","--host-resolver-rules=MAP * ~NOTFOUND","--window-size=500,850"]
    };
   }else if(u.pathname.endsWith("/url")){
    assert.equal(body.url,"https://example.org/");
