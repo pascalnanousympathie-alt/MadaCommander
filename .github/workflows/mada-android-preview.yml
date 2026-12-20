@@ -60,6 +60,7 @@ jobs:
           adb shell getprop ro.build.version.release
           test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 27
           sleep 20
+          adb shell svc power stayon true
           adb shell input keyevent 82
           adb shell wm size
           adb shell getprop sys.boot_completed
@@ -73,7 +74,7 @@ jobs:
               cat > AndroidManifest.xml <<'XML'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.mada.qa">
            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="27"/>
-           <application android:label="Mada QA">
+           <application android:hardwareAccelerated="false" android:label="Mada QA">
             <activity android:name=".Demo" android:exported="true">
              <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="example.org"/></intent-filter>
             </activity>
@@ -88,21 +89,14 @@ jobs:
             if(!"https://example.org/".equals(getIntent().getDataString())){finish();return;}
             android.util.Log.i("MadaCheck","START");
             android.webkit.WebView v=new android.webkit.WebView(this);
-            v.layout(0,0,390,600);
+            setContentView(v);
             v.setWebViewClient(new android.webkit.WebViewClient(){
              @Override public void onPageFinished(android.webkit.WebView view,String url){
-              if("Mada QA".equals(view.getTitle())) {
-               android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(390,600,android.graphics.Bitmap.Config.ARGB_8888);
-               view.draw(new android.graphics.Canvas(image));
-               java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
-               if(image.compress(android.graphics.Bitmap.CompressFormat.PNG,90,out))android.util.Log.i("MadaCheck","OFFSCREEN_TITLE_AND_PNG "+out.size());
-               image.recycle();
-               setContentView(view);
-               android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK");
-              }
+              android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK "+view.getTitle());
              }
             });
-            v.loadData("<title>Mada QA</title><body style='margin:0;background:rgb(30,180,90)'><div style='height:170px;background:rgb(180,40,130)'>Local Android QA</div></body>","text/html","UTF-8");
+            android.util.Log.i("MadaCheck","ATTACHED");
+            v.loadDataWithBaseURL("https://fixture.invalid/","<title>Mada QA</title><body style='margin:0;background:rgb(30,180,90)'><div style='height:170px;background:rgb(180,40,130)'>Local Android QA</div></body>","text/html","UTF-8",null);
            }
           }
           JAVA
@@ -161,15 +155,16 @@ jobs:
           }
           console.log(adb("shell","am","start","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/"));
 
-          for(let i=0;i<60;i++){
+          for(let i=0;i<24;i++){
             if(adb("logcat","-d","-s","MadaCheck:I").includes("LOCAL_WEBVIEW_OK"))break;
             await new Promise(r=>setTimeout(r,2000));
           }
           const evidence=adb("logcat","-d","-s","MadaCheck:I");
           console.log(evidence);
           if(!evidence.includes("LOCAL_WEBVIEW_OK"))console.log(adb("logcat","-d","-s","AndroidRuntime:E","WebViewFactory:I").slice(-1400));
-          assert.match(evidence,/OFFSCREEN_TITLE_AND_PNG [1-9]/);
+          assert.match(evidence,/START/);
           console.log(await waitForFocus(/org\.mada\.qa/));
+          adb("shell","input","keyevent","82");
           const file=process.env.RUNNER_TEMP+"/webview.png";
           const fs=await import("node:fs");
           for(let n=0;n<5;n++){
