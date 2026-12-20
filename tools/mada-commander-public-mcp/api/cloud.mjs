@@ -4,6 +4,18 @@ import {parseBearer,hashToken} from "../lib/security.mjs";
 import {routing} from "../lib/agent-routing.mjs";
 import {access} from "node:fs/promises";
 import path from "node:path";
+import {fileURLToPath} from "node:url";
+async function bundle(){
+  const folders=[fileURLToPath(new URL("../node_modules/@sparticuz/chromium/bin/",import.meta.url)),path.resolve("node_modules/@sparticuz/chromium/bin")];
+  try{folders.unshift(fileURLToPath(new URL("../bin/",import.meta.resolve("@sparticuz/chromium"))))}catch{}
+  for(const dir of new Set(folders)){
+    try{
+      await Promise.all(["chromium.br","fonts.tar.br","swiftshader.tar.br","al2023.tar.br"].map(file=>access(path.join(dir,file))));
+      return dir;
+    }catch{}
+  }
+  return null;
+}
 
 const targets = new Map([["example","https://example.org/"],["mada","https://mada-commander-public-mcp.vercel.app/"]]);
 let executable;
@@ -11,7 +23,9 @@ async function render(site){
   const url=targets.get(site);
   if(!url)throw Error("invalid destination");
   const [{default:chromium},{default:puppeteer}]=await Promise.all([import("@sparticuz/chromium"),import("puppeteer-core")]);
-  executable ??= chromium.executablePath().catch(e=>{executable=null;throw e});
+  const folder=await bundle();
+  if(!folder)throw Error("assets");
+  executable ??= chromium.executablePath(folder).catch(e=>{executable=null;throw e});
   const bin=await executable;
   const env={HOME:"/tmp",TMPDIR:"/tmp",LANG:"C.UTF-8",PATH:"/usr/bin:/bin"};
   for(const k of ["LD_LIBRARY_PATH","FONTCONFIG_PATH"])if(process.env[k])env[k]=process.env[k];
@@ -58,7 +72,20 @@ export default async function cloud(req,res){
   if(process.env.VERCEL_ENV!=="preview")return send(404,{error:"not_available"});
   try{
     if(req.method==="GET"){
-      const bundled=await access(path.join(process.cwd(),"node_modules/@sparticuz/chromium/bin/chromium.br")).then(()=>true,()=>false);
+      const bundled=Boolean(await bundle());
+      // Fixed public self-test, no user inputs or credentials. Two renders per deployment/day at most.
+      if(new URL(req.url||"/","https://preview.invalid").searchParams.get("check")==="runtime"){
+        if(!bundled||!databaseConfigured)return send(200,{bundled,databaseConfigured,render:"not-ready"});
+        if(!await admit("self-test:"+process.env.VERCEL_GIT_COMMIT_SHA,2))return send(429,{error:"probe_quota"});
+        try{
+          const title=await render("example");
+          return send(200,{bundled,render:title==="Example Domain"?"ok":"unexpected-title"});
+        }catch(error){
+          const msg=String(error.message);
+          const stage=/sandbox|namespace/i.test(msg)?"sandbox":/shared librar|ELF|not found|ENOENT/i.test(msg)?"runtime":/fetch|HTML|redirect/i.test(msg)?"network":/timeout/i.test(msg)?"timeout":/launch|spawn|closed/i.test(msg)?"launch":"render";
+          return send(200,{bundled,render:"failed",stage});
+        }
+      }
       return send(200,{gateway:"mada-preview",mode:"one-shot",bundled,databaseConfigured,auth:"paired-agent",sites:[...targets.keys()],perAgent24h:3});
     }
     if(req.method!=="POST")return send(405,{error:"method_not_allowed"});
