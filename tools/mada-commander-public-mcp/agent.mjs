@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import { agentDoctor, readToolCatalogue } from "./lib/agent-doctor.mjs";
-import { AgentRequestError, retryAfter, retryable, runAgentConnection, reconcileExactJob } from "./lib/agent-connection.mjs";
+import { AgentRequestError, retryAfter, retryable, runAgentConnection, reconcileExactJob, isSettledProbe, validateCompletion } from "./lib/agent-connection.mjs";
 import {RuntimeBlocked,privateDirectory,readPrivate,writePrivate,acquireLock,readLock,requestStop,stopRequested,runtimeInfo,createRuntime,jobJournal,resources,supervise} from "./lib/agent-runtime.mjs";
 import {manageStartup} from "./lib/agent-startup.mjs";
 import {prepareGeneralWorkspace} from "./lib/general-workspace.mjs";
@@ -433,10 +433,10 @@ async function main() {
             const old=await journal.read();
             if(old){
               const probe=await api(config.serverBaseUrl,"/api/agent/complete",config.agentToken,{jobId:old.jobId,status:"failed",recoveryProbe:true});
-              if(probe.alreadySettled===true){await journal.clear(old.jobId);return;}
-              if(probe.status!=="running"||old.phase==="started")throw new RuntimeBlocked("Interrupted job "+old.jobId+" requires inspection; use recover only after checking its effects.");
+              if(isSettledProbe(probe)){await journal.clear(old.jobId);return;}
+              if(old.phase==="started")throw new RuntimeBlocked("Interrupted job "+old.jobId+" requires inspection; use recover only after checking its effects.");
               const ack=await api(config.serverBaseUrl,"/api/agent/complete",config.agentToken,{jobId:old.jobId,status:"failed",recovery:true});
-              if(ack.ok!==true)throw new RuntimeBlocked("Interrupted job recovery not acknowledged.");
+              validateCompletion(ack);
               await journal.clear(old.jobId);
               console.log("Interrupted job reconciled without replay: "+old.jobId);return;
             }
@@ -447,7 +447,7 @@ async function main() {
           }
           if(!pending)return;
           const ack=await api(config.serverBaseUrl,"/api/agent/complete",config.agentToken,pending);
-          if(ack.ok!==true)throw new AgentRequestError("Job result acknowledgement incomplete.");
+          validateCompletion(ack,pending.status);
           await journal.clear(pending.jobId);
           console.log("Finished approved diagnostic job "+pending.jobId+" ("+pending.status+").");
           pending=null;

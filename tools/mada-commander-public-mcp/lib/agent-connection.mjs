@@ -41,6 +41,7 @@ export async function runAgentConnection({
     return pendingHeartbeat;
   }
   async function wait(ms){
+    if(stopping||backgroundError)return;
     const controller=new AbortController();
     sleepController=controller;
     try{await sleep(ms,controller.signal);}
@@ -56,7 +57,7 @@ export async function runAgentConnection({
   const timer=startInterval(()=>{
     if(stopping||!heartbeatHealthy||pendingHeartbeat||backgroundError)return;
     void sendHeartbeat().catch(error=>{
-      if(stopping||(!heartbeatHealthy&&retryable(error)))return;
+      if(stopping)return;
       backgroundError=error;heartbeatHealthy=false;connected=false;
       sleepController?.abort();
     });
@@ -77,16 +78,19 @@ export async function runAgentConnection({
         failures=0;
         if(!stopping)await wait(pollIntervalMs);
       }catch(error){
+        // Close the heartbeat gate before the first await. The bounded
+        // in-flight request may carry a revocation or a longer Retry-After.
+        connected=false;heartbeatHealthy=false;
+        if(pendingHeartbeat)await pendingHeartbeat.catch(()=>{});
         const concurrent=takeBackgroundError();
-        // An authenticated permanent rejection must never be hidden by a
-        // simultaneous transport failure.
-        const issue=!retryable(error)?error:concurrent||error;
-        if(!retryable(issue))throw issue;
+        if(!retryable(error))throw error;
+        if(concurrent&&!retryable(concurrent))throw concurrent;
         if(stopping)break;
         await onState("reconnecting");
-        connected=false;heartbeatHealthy=false;failures=Math.min(failures+1,6);
-        const ms=reconnectDelay(failures,issue,random);
-        warn("Connection interrupted. Retrying automatically in "+Math.ceil(ms/1000)+"s. "+issue.message);
+        if(stopping)break;
+        failures=Math.min(failures+1,6);
+        const ms=Math.max(reconnectDelay(failures,error,random),concurrent?.retryAfterMs||0);
+        warn("Connection interrupted. Retrying automatically in "+Math.ceil(ms/1000)+"s.");
         await wait(ms);
       }
     }
@@ -101,6 +105,29 @@ export async function runAgentConnection({
   }
 }
 
+const terminal=new Set(["succeeded","failed","cancelled"]);
+
+// Never clear the durable journal on a partial or contradictory response.
+// An undecided job must remain inspectable, even across worker restarts.
+export function isSettledProbe(probe){
+  if(probe?.ok===true){
+    if(probe.alreadySettled===true&&terminal.has(probe.status))return true;
+    if(probe.alreadySettled===false&&probe.status==="running")return false;
+  }
+  throw new AgentRequestError("Recovery probe returned an unexpected job state.",409);
+}
+
+// New completion returns {ok:true}. A duplicate must include the terminal
+// server status. Only recovery may accept an outcome different from the one sent.
+export function validateCompletion(ack,expectedStatus){
+  if(ack?.ok!==true)throw new AgentRequestError("Job result acknowledgement incomplete.");
+  if(ack.alreadySettled===true&&terminal.has(ack.status)&&
+     (expectedStatus===undefined||ack.status===expectedStatus))return true;
+  if((ack.alreadySettled===undefined||ack.alreadySettled===false)&&
+     (ack.status===undefined||ack.status===(expectedStatus??"failed")))return false;
+  throw new AgentRequestError("Conflicting job result acknowledgement.",409);
+}
+
 // Only the explicit, inspected recovery operation uses this bounded retry.
 // The server scopes completion to agent+owner+job and treats a settled recovery
 // as idempotent. Probe before each mutation; never poll or execute a job here.
@@ -109,18 +136,14 @@ export async function reconcileExactJob({
   jobId,request,sleep=ms=>delay(ms),random=Math.random,warn=console.error
 }){
   if(typeof jobId!=="string"||! /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(jobId))throw Error("Invalid recovery job ID.");
-  const terminal=new Set(["succeeded","failed","cancelled"]);
   for(let attempt=1;attempt<=3;attempt++){
     let phase="probe";
     try{
       const probe=await request({jobId,status:"failed",recoveryProbe:true});
-      if(probe?.ok!==true)throw new AgentRequestError("Recovery probe not acknowledged.",409);
-      if(probe.alreadySettled===true&&terminal.has(probe.status))return {alreadySettled:true};
-      if(probe.status!=="running"||probe.alreadySettled!==false)throw new AgentRequestError("Recovery probe returned an unexpected job state.",409);
+      if(isSettledProbe(probe))return {alreadySettled:true};
       phase="complete";
       const ack=await request({jobId,status:"failed",recovery:true});
-      if(ack?.ok!==true)throw new AgentRequestError("Recovery was not acknowledged.");
-      return {alreadySettled:ack.alreadySettled===true};
+      return {alreadySettled:validateCompletion(ack)};
     }catch(error){
       // Do not include response bodies, URLs, tokens, or arbitrary remote error
       // messages in the diagnostic. Keep the original exception for the CLI.

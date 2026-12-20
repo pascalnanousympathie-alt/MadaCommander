@@ -1,0 +1,44 @@
+name: Free agent reconnect and offline update
+on:
+  push:
+    branches: [fix/free-mcp-reconnect-20261220]
+permissions:
+  contents: read
+jobs:
+  agent:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: tools/mada-commander-public-mcp
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Install locked dependencies
+        run: npm ci --include=dev --no-audit --no-fund --ignore-scripts
+      - name: Check reconnect and journal guards
+        run: node --test tests/agent-free-reconnect.test.mjs tests/agent-recovery.test.mjs
+      - name: Verify process interruption, watchdog and startup
+        if: runner.os == 'Linux'
+        run: node --test tests/agent-runtime.test.mjs tests/agent-startup.test.mjs
+      - name: Check package boundaries
+        if: runner.os == 'Linux'
+        run: npm run audit
+      - name: Verify a clean agent installation and catalogue
+        if: runner.os == 'Linux'
+        run: npm run test:installer
+      - name: Retrieve validated offline installation fixture
+        run: git fetch --no-tags --depth=1 origin refs/tags/agent-fixture-v0.1.3:refs/tags/agent-fixture-v0.1.3
+      - name: Verify local offline update and rollback
+        run: npm run test:release
+      - name: Audit runtime dependencies
+        if: runner.os == 'Linux'
+        run: npm audit --omit=dev --audit-level=high
