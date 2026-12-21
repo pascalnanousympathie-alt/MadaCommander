@@ -49,7 +49,7 @@ jobs:
           cfg="$ANDROID_AVD_HOME/mada27.avd/config.ini"
           sed -i -E '/^hw.lcd.(width|height|density) *=|^showDeviceFrame *=|^skin.(name|path) *=/d' "$cfg"
           printf 'hw.lcd.width=480\nhw.lcd.height=800\nhw.lcd.density=160\nshowDeviceFrame=no\nskin.name=480x800\n' >> "$cfg"
-          "$ANDROID_HOME/emulator/emulator" -avd mada27 -cores 2 -no-metrics -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel "$mode" > /tmp/avd.log 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd mada27 -cores 2 -no-metrics -no-snapshot -no-window -no-audio -gpu swiftshader -accel "$mode" > /tmp/avd.log 2>&1 &
           pid=$!
           trap 'timeout 10 adb emu kill >/dev/null 2>&1 || true' EXIT
           for i in {1..140}; do
@@ -63,7 +63,11 @@ jobs:
           adb shell svc power stayon true
           adb shell input keyevent KEYCODE_WAKEUP
           adb shell wm dismiss-keyguard || true
-          adb shell input keyevent 82
+          # Only the disposable emulator. Complete normal HOME transition before capturing.
+          adb shell input keyevent KEYCODE_HOME
+          for key in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$key" 0
+          done
           adb shell wm size
           adb shell getprop sys.boot_completed
           adb shell pm list packages | grep -Ei 'browser|chrome|webview' || true
@@ -233,7 +237,10 @@ jobs:
                 if(Math.abs(r-30)+Math.abs(g-180)+Math.abs(b-90)<18)bottom++;
               }
               System.out.println("WebView screenshot pixels: magenta="+top+" green="+bottom);
-              if(top<2000 || bottom<2000) throw new AssertionError("Page not painted");
+              if(top<2000 || bottom<2000) {
+                System.out.printf("Screen %dx%d samples %08x %08x%n",img.getWidth(),img.getHeight(),img.getRGB(img.getWidth()/2,img.getHeight()/4),img.getRGB(img.getWidth()/2,3*img.getHeight()/4));
+                System.exit(2);
+              }
             }
           }
           JAVA
@@ -276,6 +283,14 @@ jobs:
           assert.match(evidence,/START/);
           console.log(await waitForFocus(/org\.mada\.qa/));
           assert.match(evidence,/LOCAL_WEBVIEW_OK Mada QA/);
+          adb("shell","input","keyevent","KEYCODE_WAKEUP");
+          adb("shell","wm","dismiss-keyguard");
+          const hierarchy=()=>{
+            const xml="/data/local/tmp/mada-qa-window.xml";
+            adb("shell","rm","-f",xml);
+            adb("shell","uiautomator","dump",xml);
+            return adb("shell","cat",xml);
+          };
           const file=process.env.RUNNER_TEMP+"/webview.png";
           const fs=await import("node:fs");
           let painted=false;
@@ -284,6 +299,13 @@ jobs:
             fs.writeFileSync(file,exec("adb",["exec-out","screencap","-p"],{maxBuffer:8000000,timeout:30000}));
             try{console.log(exec("java",["-cp",process.env.RUNNER_TEMP,"Frame",file],{encoding:"utf8"}));painted=true;break}
             catch(e){console.log(String(e.stdout||"").trim())}
+          }
+          if(!painted){
+            try {
+              const root=hierarchy();
+              console.log("Screen owners",[...new Set([...root.matchAll(/package="([a-zA-Z0-9_.]+)"/g)].map(m=>m[1]))]);
+            }catch{console.log("No UI hierarchy")}
+            console.log(adb("shell","dumpsys","power").split("\n").filter(s=>/mWakefulness=|Display Power: state/.test(s)));
           }
           const viewEvidence=adb("logcat","-d","-s","MadaCheck:I");
           console.log(viewEvidence,"System framebuffer verified:",painted);
@@ -305,7 +327,7 @@ jobs:
           let accessible=false;
           for(let n=0;n<3 && !accessible;n++){
             try{
-              const tree=adb("shell","uiautomator","dump","/dev/tty");
+              const tree=hierarchy();
               accessible=tree.includes("Example Domain") && tree.includes("org.mada.qa");
             }catch{}
           }
@@ -326,6 +348,22 @@ jobs:
             assert.ok(complete,marker+" missing");
           }
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Detached WebView API 27 • HTTPS title, destroy, cold reopen and destroy verified. Not Termux.\n");
+          // Test the installed Chromium WebView shell independently of our QA Activity.
+          if(adb("shell","pm","list","packages").includes("package:org.chromium.webview_shell")){
+            const shellPkg="org.chromium.webview_shell";
+            const launch=adb("shell","am","start","-W","-a","android.intent.action.VIEW","-d","https://example.org/","-p",shellPkg);
+            let page=false;
+            if(!/Error|Exception/.test(launch)){
+              for(let n=0;n<3&&!page;n++){
+                try{
+                  const tree=hierarchy();
+                  page=tree.includes(shellPkg)&&tree.includes("Example Domain")&&tree.includes("example.org");
+                }catch{}
+              }
+            }
+            console.log("INSTALLED_WEBVIEW_SHELL_HTTPS",page);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Installed WebView shell HTTPS accessibility = "+page+"\n");
+          }
           const result=adb("shell","am",...args);
           assert.match(result,/Starting: Intent/);
           assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
