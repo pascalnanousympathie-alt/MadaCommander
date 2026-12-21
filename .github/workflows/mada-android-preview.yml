@@ -77,8 +77,9 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.mada.qa">
            <uses-permission android:name="android.permission.INTERNET"/>
            <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="27"/>
-           <application android:hardwareAccelerated="true" android:label="Mada QA">
-            <activity android:name=".Demo" android:exported="true">
+           <application android:hardwareAccelerated="false" android:label="Mada QA">
+            <activity android:name=".Detached" android:hardwareAccelerated="false" android:exported="true"/>
+            <activity android:name=".Demo" android:hardwareAccelerated="true" android:exported="true">
              <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="example.org"/></intent-filter>
             </activity>
            </application>
@@ -93,7 +94,7 @@ jobs:
             android.util.Log.i("MadaCheck","START");
             android.webkit.WebView v=new android.webkit.WebView(this);
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            final boolean offscreen=getIntent().getBooleanExtra("offscreen",false);
+            final boolean offscreen=this instanceof Detached;
             if(!offscreen)setContentView(v);
             else{
              v.measure(android.view.View.MeasureSpec.makeMeasureSpec(480,1073741824),
@@ -106,12 +107,16 @@ jobs:
              v.getSettings().setAllowContentAccess(false);
              v.getSettings().setBlockNetworkImage(true);
              v.setWebViewClient(new android.webkit.WebViewClient(){
+              @Override public void onReceivedError(android.webkit.WebView web,android.webkit.WebResourceRequest req,android.webkit.WebResourceError err){
+               if(req.isForMainFrame())android.util.Log.i("MadaCheck","MAIN_FRAME_ERROR "+err.getErrorCode());
+              }
               @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView web,android.webkit.WebResourceRequest req){
                if(req.isForMainFrame() && "https://example.org/".equals(req.getUrl().toString()))return null;
                return new android.webkit.WebResourceResponse("text/plain","UTF-8",null);
               }
               @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView web,android.webkit.WebResourceRequest req){return true;}
               @Override public void onPageFinished(android.webkit.WebView web,String url){
+               android.util.Log.i("MadaCheck","FINISHED detached="+offscreen+" attached="+web.isAttachedToWindow());
                if("https://example.org/".equals(url) && "Example Domain".equals(web.getTitle()))
                 if(!offscreen)android.util.Log.i("MadaCheck","HTTPS_TITLE_OK");
                 else if(!web.isAttachedToWindow()){
@@ -185,7 +190,8 @@ jobs:
           }
           JAVA
               aapt2 link -I "$jar" --manifest AndroidManifest.xml -o base.apk
-              javac -source 8 -target 8 -classpath "$jar" -d . Demo.java
+              echo 'package org.mada.qa; public final class Detached extends Demo {}' > Detached.java
+              javac -source 8 -target 8 -classpath "$jar" -d . Demo.java Detached.java
               d8 --min-api 26 --lib "$jar" org/mada/qa/*.class
               zip -q base.apk classes.dex
               zipalign 4 base.apk aligned.apk
@@ -264,6 +270,20 @@ jobs:
           console.log("ANDROID_WINDOW_PIXELS",windowPaint);
           assert.ok(painted||windowPaint,"No composited window evidence");
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Window PixelCopy = "+windowPaint+" • system PNG pixels = "+painted+"\n");
+          // Detached WebView on the disposable AVD. This does not certify Termux Chromium.
+          for(const reopened of [false,true]){
+            const marker=reopened?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK";
+            adb("shell","am","start","-S","-n","org.mada.qa/.Detached","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true","--ez","reopened",String(reopened));
+            let complete=false;
+            for(let i=0;i<24;i++){
+              if(adb("logcat","-d","-s","MadaCheck:I").includes(marker)){complete=true;break}
+              await new Promise(r=>setTimeout(r,2000));
+            }
+            console.log(marker,complete);
+            if(!complete)console.log(adb("logcat","-d","-s","MadaCheck:I","AndroidRuntime:E").slice(-1100));
+            assert.ok(complete,marker+" missing");
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Detached WebView API 27 • HTTPS title, destroy, cold reopen and destroy verified. Not Termux.\n");
           // A real network check is separate from the local paint oracle.
           adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true");
           await waitForFocus(/org\.mada\.qa/);
@@ -285,19 +305,6 @@ jobs:
           console.log("FOREGROUND_HTTPS_ACCESSIBILITY",accessible);
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"HTTPS title in foreground accessibility tree = "+accessible+"\n");
           assert.ok(https,"WebView did not confirm the real HTTPS page title");
-          // Detached WebView on the disposable AVD. This does not certify Termux Chromium.
-          for(const reopened of [false,true]){
-            const marker=reopened?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK";
-            adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true","--ez","offscreen","true","--ez","reopened",String(reopened));
-            let complete=false;
-            for(let i=0;i<24;i++){
-              if(adb("logcat","-d","-s","MadaCheck:I").includes(marker)){complete=true;break}
-              await new Promise(r=>setTimeout(r,2000));
-            }
-            console.log(marker,complete);
-            assert.ok(complete,marker+" missing");
-          }
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Detached WebView API 27 • HTTPS title, destroy, cold reopen and destroy verified. Not Termux.\n");
           const result=adb("shell","am",...args);
           assert.match(result,/Starting: Intent/);
           assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
