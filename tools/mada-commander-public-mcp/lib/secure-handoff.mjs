@@ -6,7 +6,8 @@ import { PORTAL_COMMANDS, commandPortalHtml, installCommandPortal, parsePortalCo
 // Keep old saved conversations readable. Advertise only the current template.
 export const PREVIOUS_HANDOFF_URI = "ui://mada-commander/secure-interaction-v4.html";
 export const V41_URI="ui://mada-commander/secure-interaction-v4-1.html";
-export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v4-2.html";
+export const V42_URI="ui://mada-commander/secure-interaction-v4-2.html";
+export const HANDOFF_URI = "ui://mada-commander/secure-interaction-v4-3.html";
 export const HANDOFF_MIME = "text/html;profile=mcp-app";
 const MADA = "https://mada-commander-public-mcp.vercel.app/";
 export const DESTINATIONS = Object.freeze({
@@ -172,19 +173,23 @@ function browserMain(standalone,destinations,resolve,installPortal,commands,pars
   if(standalone)service.value="mada";
   render();
   if(standalone)return;
+  if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"4.3.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
+    if(!r||r.protocolVersion!=="2026-01-26")return;
+    host=r.hostCapabilities||{};
+    window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/initialized",params:{}},parentOrigin||"*");
+    const resize=()=>window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/size-changed",params:{height:document.documentElement.scrollHeight}},parentOrigin||"*");
+    resize();if(typeof ResizeObserver==="function")new ResizeObserver(resize).observe(document.body);
+  }).catch(()=>{});
+  try {
   installBrowser(el,async(name,args)=>{
     const r=host!==null?await rpc("tools/call",{name,arguments:args}):await window.openai.callTool(name,args);
     if(!r?.structuredContent||r.isError)throw Error("Browser request failed");
     return r.structuredContent;
   });
+  } catch { tell("Navigateur indisponible. Le guide reste accessible."); }
+  try {
   installPortal(el,rpc,()=>host,commands,parse,parseDirectory,installTerminal,parseLine,()=>{closed=false;service.value="current";method.value="local";service.disabled=method.disabled=done.disabled=false;render();if(typeof method.focus==="function")method.focus();});
-  if(window.parent!==window)rpc("ui/initialize",{protocolVersion:"2026-01-26",appInfo:{name:"Mada Commander secure interaction",version:"4.2.0"},appCapabilities:{availableDisplayModes:["inline"]}}).then(r=>{
-    if(!r||r.protocolVersion!=="2026-01-26")return;
-    host=r.hostCapabilities||{};
-    window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/initialized",params:{}},"*");
-    const resize=()=>window.parent.postMessage({jsonrpc:"2.0",method:"ui/notifications/size-changed",params:{height:document.documentElement.scrollHeight}},"*");
-    resize();if(typeof ResizeObserver==="function")new ResizeObserver(resize).observe(document.body);
-  }).catch(()=>{});
+  } catch { tell("Terminal indisponible. Le guide reste accessible."); }
 }
 // A credential-free Vercel preview may inherit a different branch's default.
 // Use only the deployment environment, never an incoming Host header.
@@ -229,7 +234,7 @@ ${standalone?'<button type="button" id="verify" hidden>Vérifier ma session Mada
 </main><script>${script}</script></body></html>`;
 }
 export function handoffResource(origin=new URL(MADA).origin,uri=HANDOFF_URI){
-  if(uri!==HANDOFF_URI && uri!==PREVIOUS_HANDOFF_URI && uri!==V41_URI)throw new TypeError("Unknown panel URI");
+  if(uri!==HANDOFF_URI && uri!==PREVIOUS_HANDOFF_URI && uri!==V41_URI && uri!==V42_URI)throw new TypeError("Unknown panel URI");
   const destinations=forOrigin(origin);
   return {contents:[{uri,mimeType:HANDOFF_MIME,text:renderPanel(false,destinations),_meta:{
     ui:{domain:origin,prefersBorder:true,csp:{connectDomains:[],resourceDomains:[],frameDomains:[]}},

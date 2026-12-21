@@ -22,7 +22,7 @@ import {
   safeEqual, setSecurityHeaders
 } from "../lib/security.mjs";
 import { PUBLIC_TOOLS, authChallenge, executePublicTool } from "../lib/tools.mjs";
-import { HANDOFF_URI, PREVIOUS_HANDOFF_URI, V41_URI, panelOrigin, handoffTools, handoffResourceInfo, handoffResource, connectionPage } from "../lib/secure-handoff.mjs";
+import { HANDOFF_URI, PREVIOUS_HANDOFF_URI, V41_URI, V42_URI, panelOrigin, handoffTools, handoffResourceInfo, handoffResource, connectionPage } from "../lib/secure-handoff.mjs";
 import { additionalCimdClient, additionalCimdEnabled, additionalCimdRedirect, additionalCimdRedirectMatches, managedClient, managedClients, managedRedirectAllowed, clientDisabled, approvedClientLabel } from "../lib/oauth-client-compat.mjs";
 
 const COOKIE_NAME = "mada_commander_session";
@@ -403,7 +403,7 @@ async function handleMcp(req, res, url) {
   if (body.method === "resources/templates/list") return send(res, 200, mcpResult(body.id, { resourceTemplates: [] }));
   if (body.method === "resources/read") {
     const uri = body.params?.uri;
-    if (uri !== HANDOFF_URI && uri !== PREVIOUS_HANDOFF_URI && uri !== V41_URI) return send(res, 200, mcpError(body.id, -32002, "Unknown resource."));
+    if (uri !== HANDOFF_URI && uri !== PREVIOUS_HANDOFF_URI && uri !== V41_URI && uri !== V42_URI) return send(res, 200, mcpError(body.id, -32002, "Unknown resource."));
     return send(res, 200, mcpResult(body.id, handoffResource(panelOrigin(publicBaseOrNull()) || undefined, uri)));
   }
   if (body.method !== "tools/call") {
