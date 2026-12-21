@@ -7,5 +7,6 @@ export function previewLinks(html, env = process.env) {
   const host = /^https:\/\/(mada-commander-public-[a-z0-9-]+\.vercel\.app)\/?$/.exec(base)?.[1];
   const preview = host && host !== production ? host : "preview-unconfigured.invalid";
   // Only the host is replaced so encoded IDE links retain their escaping.
-  return html.replaceAll(production,preview);
+  if(!host||host===production)return html.replaceAll(production,preview);
+  return html.replaceAll(production,preview).replace('<section class="card install" id="installAgent">','<p><a class="btn" href="/cloud-check.html#cloud">Cloud autonome · sans téléphone</a></p><section class="card install" id="installAgent">');
 }

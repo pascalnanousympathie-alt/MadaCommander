@@ -1,7 +1,7 @@
 import {activeTrial,isTrial} from "../lib/cloud-trial.mjs";
 // Preview-only, on-demand renderer. Never forward credentials to the browser.
 import {query, databaseConfigured} from "../lib/db.mjs";
-import {parseBearer,hashToken} from "../lib/security.mjs";
+import {getPublicBase,parseCookies,parseBearer,hashToken} from "../lib/security.mjs";
 import {routing} from "../lib/agent-routing.mjs";
 import {access} from "node:fs/promises";
 import path from "node:path";
@@ -90,21 +90,34 @@ export default async function cloud(req,res){
       return send(200,{gateway:"mada-preview",mode:"one-shot",bundled,databaseConfigured,auth:"paired-agent",sites:[...targets.keys()],perAgent24h:3});
     }
     if(req.method!=="POST")return send(405,{error:"method_not_allowed"});
-    const token=parseBearer(req.headers.authorization);
-    if(!token||token.length>4096||(isTrial(token)&&!activeTrial(token)))return send(401,{error:"unauthorized"});
-    const {rows}=await query("SELECT id FROM mada_public_agents WHERE token_hash=$1 AND revoked_at IS NULL LIMIT 1",[hashToken(token)]);
-    if(!rows[0]||routing(rows[0].id)==="inactive")return send(401,{error:"unauthorized"});
+    const account=new URL(req.url||"/","https://preview.invalid").searchParams.get("mode")==="account";
+    let key,trial=false;
+    if(account){
+      if(req.headers.authorization||!req.headers.origin||req.headers.origin!==getPublicBase()||!req.headers.origin.startsWith("https://"))return send(403,{error:"origin_required"});
+      const sid=parseCookies(req.headers.cookie).mada_commander_session;
+      if(!sid||sid.length>4096)return send(401,{error:"login_required"});
+      const {rows}=await query("SELECT user_id FROM mada_web_sessions WHERE token_hash=$1 AND (expires_at IS NULL OR expires_at>now()) LIMIT 1",[hashToken(sid)]);
+      if(!rows[0]?.user_id)return send(401,{error:"login_required"});
+      key="web:"+rows[0].user_id;
+    }else{
+      const token=parseBearer(req.headers.authorization);
+      if(!token||token.length>4096||(isTrial(token)&&!activeTrial(token)))return send(401,{error:"unauthorized"});
+      const {rows}=await query("SELECT id FROM mada_public_agents WHERE token_hash=$1 AND revoked_at IS NULL LIMIT 1",[hashToken(token)]);
+      if(!rows[0]||routing(rows[0].id)==="inactive")return send(401,{error:"unauthorized"});
+      key=rows[0].id;trial=isTrial(token);
+    }
     if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return send(415,{error:"json_required"});
     let body=req.body;
     if(body===undefined){let raw="";for await(const chunk of req){raw+=chunk;if(raw.length>256)return send(413,{error:"oversize"})}body=raw}
     if(typeof body==="string")try{body=JSON.parse(body)}catch{return send(400,{error:"invalid_json"})}
     if(!body||body.confirmed!==true||!targets.has(body.site)||Object.keys(body).length!==2)return send(400,{error:"fixed_site_required"});
-    if(isTrial(token)){
+    if(account&&body.site!=="example")return send(400,{error:"fixed_site_required"});
+    if(trial){
       if(body.site!=="example")return send(400,{error:"fixed_site_required"});
       // Consume before launch. Concurrent replays can never start a second browser.
-      if(!await admit("trial:"+rows[0].id,1))return send(429,{error:"trial_used"});
+      if(!await admit("trial:"+key,1))return send(429,{error:"trial_used"});
     }
-    if(!await admit(rows[0].id,3)||!await admit("global",12))return send(429,{error:"quota"});
+    if(!await admit(key,3)||!await admit("global",12))return send(429,{error:"quota"});
     const title=await render(body.site);
     return send(200,{title,mode:"cloud",oneShot:true});
   }catch{return send(503,{error:"preview_unavailable"})}

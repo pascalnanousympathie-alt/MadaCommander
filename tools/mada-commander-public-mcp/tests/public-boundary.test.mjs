@@ -248,10 +248,10 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
 
   const uiTool = listed.body.result.tools.find(t=>t.name==="mada_connection_help");
   assert.equal(uiTool._meta.ui.resourceUri,"ui://mada-commander/secure-interaction-v4-3.html");
-  assert.equal(listed.body.result.tools.filter(t=>t._meta?.ui?.resourceUri).length,1);
+  assert.equal(listed.body.result.tools.filter(t=>t._meta?.ui?.resourceUri).length,process.env.VERCEL_ENV==="preview"?2:1);
   assert.equal(init.body.result.capabilities.resources.listChanged,false);
   const uiList=await rpc({jsonrpc:"2.0",id:201,method:"resources/list"});
-  assert.equal(uiList.body.result.resources.length,1);
+  assert.equal(uiList.body.result.resources.length,process.env.VERCEL_ENV==="preview"?2:1);
   const uri=uiList.body.result.resources[0].uri;
   assert.equal(uri,uiTool._meta.ui.resourceUri);
   const uiRead=await rpc({jsonrpc:"2.0",id:202,method:"resources/read",params:{uri}});

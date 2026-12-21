@@ -1,3 +1,4 @@
+import {statusTools,statusResources,statusResource} from "../lib/preview-panel.mjs";
 import {trialToken,isTrial} from "../lib/cloud-trial.mjs";
 import {previewLinks} from "../lib/preview-links.mjs";
 // Vercel bundles this handler without the root manifest. Catalogue CI checks parity.
@@ -396,13 +397,15 @@ async function handleMcp(req, res, url) {
   }
   if (body.method === "ping") return send(res, 200, mcpResult(body.id, {}));
   if (body.method === "tools/list") {
-    return send(res, 200, mcpResult(body.id, { tools: handoffTools(PUBLIC_TOOLS) }));
+    return send(res, 200, mcpResult(body.id, { tools: statusTools(handoffTools(PUBLIC_TOOLS)) }));
   }
   // This single public resource is immutable guidance, not account data or a credential endpoint.
-  if (body.method === "resources/list") return send(res, 200, mcpResult(body.id, { resources: [handoffResourceInfo()] }));
+  if (body.method === "resources/list") return send(res, 200, mcpResult(body.id, { resources: [handoffResourceInfo(),...statusResources()] }));
   if (body.method === "resources/templates/list") return send(res, 200, mcpResult(body.id, { resourceTemplates: [] }));
   if (body.method === "resources/read") {
     const uri = body.params?.uri;
+    const minimal=statusResource(uri);
+    if(minimal)return send(res,200,mcpResult(body.id,minimal));
     if (uri !== HANDOFF_URI && uri !== PREVIOUS_HANDOFF_URI && uri !== V41_URI && uri !== V42_URI) return send(res, 200, mcpError(body.id, -32002, "Unknown resource."));
     return send(res, 200, mcpResult(body.id, handoffResource(panelOrigin(publicBaseOrNull()) || undefined, uri)));
   }

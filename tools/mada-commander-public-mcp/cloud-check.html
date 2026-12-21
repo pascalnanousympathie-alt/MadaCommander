@@ -3,6 +3,12 @@
 <title>Mada Commander · Diagnostic Cloud privé</title>
 <style>body{background:#091419;color:#f5ffff;font:17px/1.55 system-ui;margin:10vh auto;padding:20px;max-width:620px}strong,a{color:#81ebc1}h1{line-height:1.1}button{color:#061512;background:#81ebc1;padding:14px 20px;border:none;border-radius:10px;font:inherit;font-weight:700}button:disabled{opacity:.55}output{display:block;padding:18px 0}</style>
 <main><strong>MADA COMMANDER · PREVIEW</strong><h1>Diagnostic Cloud privé</h1>
+<nav><a href="/#devices">Appareil Android</a> · <a href="#cloud">Cloud autonome</a> · <a href="#trial">Test temporaire</a></nav>
+<section id="cloud"><h2>Cloud autonome</h2>
+<p>Votre session Web suffit. Lecture unique de example.org sans appareil, sans commande et sans appairage. Le navigateur se ferme après lecture. Trois essais par compte sur 24 h, sous réserve du quota partagé.</p>
+<button disabled id="direct">Autoriser une lecture Cloud</button>
+<output role="status" id="directResult"></output></section>
+<h2 id="trial">Test temporaire</h2>
 <p>Ce test associe un client temporaire à votre compte pour une seule lecture de example.org. Aucune commande, aucun projet et aucun accès à vos fichiers. Un essai par jour, décompté du quota Cloud.</p>
 <p>Le jeton expire en deux minutes. Le test révoque cette association dès la fin et vérifie le refus du jeton révoqué. Gardez cette page ouverte.</p>
 <button disabled id="start">Autoriser et tester example.org</button>
@@ -20,11 +26,25 @@ async function ready(){
  if(window.top!==window.self||location.protocol!=='https:')return;
  const session=await request('/api/auth/session');
  if(!session.authenticated){statusBox.textContent='Connectez-vous à Mada Commander Preview avant le test.';return}
+ document.querySelector('#direct').disabled=false;
  const list=await request('/api/agent/list');
  if(list.agents.length){statusBox.textContent='Test suspendu pour préserver les appareils déjà associés.';return}
  statusBox.textContent='Session active. Aucun appareil associé.';start.disabled=false;
 }
 ready().catch(()=>{statusBox.textContent='Session indisponible.'});
+const direct=document.querySelector('#direct'),result=document.querySelector('#directResult');
+direct.onclick=async()=>{
+ if(direct.disabled||window.top!==window.self)return;
+ direct.disabled=true;
+ result.textContent='Lecture en cours…';
+ try{
+  const r=await request('/api/cloud?mode=account',{site:'example',confirmed:true});
+  if(r.title!=='Example Domain'||r.oneShot!==true||r.mode!=='cloud')throw Error();
+  result.textContent='Example Domain chargé dans Chromium Cloud sans agent local.';
+ }catch(e){
+  result.textContent=e.message==='HTTP 429'?'Quota atteint.':e.message==='HTTP 401'?'Session expirée.':'Lecture Cloud non confirmée.';
+ }
+};
 start.onclick=async()=>{
  if(start.disabled)return;
  start.disabled=true;
