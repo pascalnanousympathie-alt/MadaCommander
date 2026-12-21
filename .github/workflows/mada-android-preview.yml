@@ -88,6 +88,24 @@ jobs:
               cat > Demo.java <<'JAVA'
           package org.mada.qa;
           public class Demo extends android.app.Activity {
+           // A real network check is separate from the local paint oracle.
+          adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true");
+          await waitForFocus(/org\.mada\.qa/);
+          let https=false;
+          for(let i=0;i<15;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("HTTPS_TITLE_OK")){https=true;break}
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "Android WebView API 27 • HTTPS Example Domain title = "+https+" • Local system framebuffer = "+painted+"\n");
+          console.log("ANDROID_HTTPS_TITLE",https);
+          // Detached WebViews have no owning ViewGroup. Keep one strong reference through teardown.
+           private android.webkit.WebView active;
+           private boolean failed;
+           @Override protected void onDestroy(){
+            if(active!=null){active.stopLoading();active.destroy();active=null;}
+            super.onDestroy();
+           }
            @Override protected void onCreate(android.os.Bundle state){
             super.onCreate(state);
             if(!"https://example.org/".equals(getIntent().getDataString())){finish();return;}
@@ -95,6 +113,7 @@ jobs:
             android.webkit.WebView v=new android.webkit.WebView(this);
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
             final boolean offscreen=this instanceof Detached;
+            if(offscreen)active=v;
             if(!offscreen)setContentView(v);
             else{
              v.measure(android.view.View.MeasureSpec.makeMeasureSpec(480,1073741824),
@@ -108,6 +127,7 @@ jobs:
              v.getSettings().setBlockNetworkImage(true);
              v.setWebViewClient(new android.webkit.WebViewClient(){
               @Override public void onReceivedError(android.webkit.WebView web,android.webkit.WebResourceRequest req,android.webkit.WebResourceError err){
+               if(req.isForMainFrame())failed=true;
                if(req.isForMainFrame())android.util.Log.i("MadaCheck","MAIN_FRAME_ERROR "+err.getErrorCode());
               }
               @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView web,android.webkit.WebResourceRequest req){
@@ -117,20 +137,32 @@ jobs:
               @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView web,android.webkit.WebResourceRequest req){return true;}
               @Override public void onPageFinished(android.webkit.WebView web,String url){
                android.util.Log.i("MadaCheck","FINISHED detached="+offscreen+" attached="+web.isAttachedToWindow());
-               if("https://example.org/".equals(url) && "Example Domain".equals(web.getTitle()))
-                if(!offscreen)android.util.Log.i("MadaCheck","HTTPS_TITLE_OK");
-                else if(!web.isAttachedToWindow()){
-                 final boolean resumed=getIntent().getBooleanExtra("reopened",false);
-                 new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
-                  web.stopLoading();
-                  web.destroy();
-                  android.util.Log.i("MadaCheck",resumed?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK");
-                  finish();
-                 });
-                }
+               if(!offscreen && !failed && "https://example.org/".equals(url) && "Example Domain".equals(web.getTitle()))
+                android.util.Log.i("MadaCheck","HTTPS_TITLE_OK");
               }
              });
              v.loadUrl("https://example.org/");
+             if(offscreen){
+              final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+              final boolean resumed=getIntent().getBooleanExtra("reopened",false);
+              handler.postDelayed(new Runnable(){
+               int attempts=0;
+               public void run(){
+                if(active==null || failed || isFinishing())return;
+                if(!active.isAttachedToWindow() && "https://example.org/".equals(active.getUrl()) &&
+                   "Example Domain".equals(active.getTitle()) && active.getProgress()==100){
+                 active.stopLoading();
+                 active.destroy();
+                 active=null;
+                 android.util.Log.i("MadaCheck",resumed?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK");
+                 finish();
+                }else if(++attempts<80){
+                 if(attempts%16==0)android.util.Log.i("MadaCheck","Detached progress "+active.getProgress());
+                 handler.postDelayed(this,500);
+                }
+               }
+              },500);
+             }
              return;
             }
             v.setWebViewClient(new android.webkit.WebViewClient(){
@@ -258,7 +290,7 @@ jobs:
           const file=process.env.RUNNER_TEMP+"/webview.png";
           const fs=await import("node:fs");
           let painted=false;
-          for(let n=0;n<5;n++){
+          for(let n=0;n<2;n++){
             await new Promise(r=>setTimeout(r,3000));
             fs.writeFileSync(file,exec("adb",["exec-out","screencap","-p"],{maxBuffer:8000000,timeout:30000}));
             try{console.log(exec("java",["-cp",process.env.RUNNER_TEMP,"Frame",file],{encoding:"utf8"}));painted=true;break}
@@ -284,17 +316,6 @@ jobs:
             assert.ok(complete,marker+" missing");
           }
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Detached WebView API 27 • HTTPS title, destroy, cold reopen and destroy verified. Not Termux.\n");
-          // A real network check is separate from the local paint oracle.
-          adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true");
-          await waitForFocus(/org\.mada\.qa/);
-          let https=false;
-          for(let i=0;i<15;i++){
-            if(adb("logcat","-d","-s","MadaCheck:I").includes("HTTPS_TITLE_OK")){https=true;break}
-            await new Promise(r=>setTimeout(r,2000));
-          }
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            "Android WebView API 27 • HTTPS Example Domain title = "+https+" • Local system framebuffer = "+painted+"\n");
-          console.log("ANDROID_HTTPS_TITLE",https);
           let accessible=false;
           for(let n=0;n<3 && !accessible;n++){
             try{
