@@ -88,18 +88,7 @@ jobs:
               cat > Demo.java <<'JAVA'
           package org.mada.qa;
           public class Demo extends android.app.Activity {
-           // A real network check is separate from the local paint oracle.
-          adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true");
-          await waitForFocus(/org\.mada\.qa/);
-          let https=false;
-          for(let i=0;i<15;i++){
-            if(adb("logcat","-d","-s","MadaCheck:I").includes("HTTPS_TITLE_OK")){https=true;break}
-            await new Promise(r=>setTimeout(r,2000));
-          }
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
-            "Android WebView API 27 • HTTPS Example Domain title = "+https+" • Local system framebuffer = "+painted+"\n");
-          console.log("ANDROID_HTTPS_TITLE",https);
-          // Detached WebViews have no owning ViewGroup. Keep one strong reference through teardown.
+           // Detached WebViews have no owning ViewGroup. Keep one strong reference through teardown.
            private android.webkit.WebView active;
            private boolean failed;
            @Override protected void onDestroy(){
@@ -302,6 +291,27 @@ jobs:
           console.log("ANDROID_WINDOW_PIXELS",windowPaint);
           assert.ok(painted||windowPaint,"No composited window evidence");
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Window PixelCopy = "+windowPaint+" • system PNG pixels = "+painted+"\n");
+          // A real network check is separate from the local paint oracle.
+          adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true");
+          await waitForFocus(/org\.mada\.qa/);
+          let https=false;
+          for(let i=0;i<15;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("HTTPS_TITLE_OK")){https=true;break}
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "Android WebView API 27 • HTTPS Example Domain title = "+https+" • Local system framebuffer = "+painted+"\n");
+          console.log("ANDROID_HTTPS_TITLE",https);
+          let accessible=false;
+          for(let n=0;n<3 && !accessible;n++){
+            try{
+              const tree=adb("shell","uiautomator","dump","/dev/tty");
+              accessible=tree.includes("Example Domain") && tree.includes("org.mada.qa");
+            }catch{}
+          }
+          console.log("FOREGROUND_HTTPS_ACCESSIBILITY",accessible);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"HTTPS title in foreground accessibility tree = "+accessible+"\n");
+          assert.ok(https,"WebView did not confirm the real HTTPS page title");
           // Detached WebView on the disposable AVD. This does not certify Termux Chromium.
           for(const reopened of [false,true]){
             const marker=reopened?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK";
@@ -316,16 +326,6 @@ jobs:
             assert.ok(complete,marker+" missing");
           }
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Detached WebView API 27 • HTTPS title, destroy, cold reopen and destroy verified. Not Termux.\n");
-          let accessible=false;
-          for(let n=0;n<3 && !accessible;n++){
-            try{
-              const tree=adb("shell","uiautomator","dump","/dev/tty");
-              accessible=tree.includes("Example Domain") && tree.includes("org.mada.qa");
-            }catch{}
-          }
-          console.log("FOREGROUND_HTTPS_ACCESSIBILITY",accessible);
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"HTTPS title in foreground accessibility tree = "+accessible+"\n");
-          assert.ok(https,"WebView did not confirm the real HTTPS page title");
           const result=adb("shell","am",...args);
           assert.match(result,/Starting: Intent/);
           assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
