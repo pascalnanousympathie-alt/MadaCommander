@@ -47,3 +47,17 @@ export function statusResource(requested){
  const text='<!doctype html><html lang="fr"><meta charset="utf-8"><title>Mada Preview</title><style>body{font:16px system-ui;color-scheme:light dark}button{font:inherit;padding:9px;margin:3px}output{display:block;padding:7px}</style><body><strong>A · Mada Preview</strong><p><button id="test">Tester le bouton</button><button disabled id="read">Compter mes projets</button></p><output id="out">En attente de ChatGPT</output><script>('+mount.toString()+')()</script></body></html>';
  return {contents:[{uri,mimeType,text,_meta:{ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:[],frameDomains:[]}}}}]};
 }
+
+// Use the same host-generated sandbox as the small status panel in Preview.
+// Keep the previous URI available for existing conversations and cached tool descriptors.
+const fullUri="ui://mada-commander/preview-interaction-1.html";
+export function previewInfo(info){return enabled()?{...info,uri:fullUri}:info}
+export function previewGuide(tools){
+ if(!enabled())return tools;
+ return tools.map(t=>t.name==="mada_connection_help"?{...t,_meta:{...t._meta,ui:{resourceUri:fullUri},"openai/outputTemplate":fullUri}}:t);
+}
+export function previewFull(requested,getResource){
+ if(!enabled()||requested!==fullUri)return null;
+ const [panel]=getResource().contents;
+ return {contents:[{uri:fullUri,text:panel.text,mimeType:panel.mimeType,_meta:{ui:{prefersBorder:true,csp:panel._meta.ui.csp}}}]};
+}

@@ -131,7 +131,7 @@ jobs:
               @Override public void onPageFinished(android.webkit.WebView web,String url){
                android.util.Log.i("MadaCheck","FINISHED detached="+offscreen+" attached="+web.isAttachedToWindow());
                if(!offscreen && !failed && "https://example.org/".equals(url) && "Example Domain".equals(web.getTitle()))
-                android.util.Log.i("MadaCheck","HTTPS_TITLE_OK");
+                android.util.Log.i("MadaCheck",getIntent().getBooleanExtra("after_reboot",false)?"REBOOT_HTTPS_OK":"HTTPS_TITLE_OK");
               }
              });
              v.loadUrl("https://example.org/");
@@ -374,5 +374,32 @@ jobs:
           const png=exec("adb",["exec-out","screencap","-p"],{maxBuffer:8000000});
           assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
           console.log("Android foreground and PNG verified",png.length,"bytes. Page content not asserted.");
-          if(/FirstRunActivity/.test(focus))console.log("CHROME_FIRST_RUN - Chrome navigation not verified");
+          if(/FirstRunActivity/.test(focus)){
+            console.log("CHROME_FIRST_RUN - Chrome navigation not verified");
+            try{
+              const tree=hierarchy();
+              console.log("CHROME_ONBOARDING",JSON.stringify({terms:/Terms of Service|Terms of Use/i.test(tree),accept:/Accept &amp; continue|Accept and continue/i.test(tree),skip:/text="Skip"/i.test(tree)}));
+            }catch{console.log("Chrome first-run controls unavailable")}
+          }
+          // Reboot only the disposable AVD. Never accept Chrome terms from automation.
+          const boot=()=>adb("shell","cat","/proc/sys/kernel/random/boot_id");
+          const before=boot();
+          adb("reboot");
+          let restarted=false;
+          for(let i=0;i<72;i++){
+            await new Promise(r=>setTimeout(r,3000));
+            try{if(adb("shell","getprop","sys.boot_completed")==="1" && boot()!==before){restarted=true;break}}catch{}
+          }
+          assert.ok(restarted,"No fresh Android boot detected");
+          adb("shell","input","keyevent","KEYCODE_WAKEUP");
+          adb("shell","wm","dismiss-keyguard");
+          adb("shell","am","start","-W","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true","--ez","after_reboot","true");
+          await waitForFocus(/org[.]mada[.]qa/);
+          let restored=false;
+          for(let i=0;i<22;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("REBOOT_HTTPS_OK")){restored=true;break}
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          console.log("ANDROID_REBOOT_HTTPS",restored);
+          assert.ok(restored,"Fresh HTTPS title required after reboot");
           JS
