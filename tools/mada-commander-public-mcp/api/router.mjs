@@ -1,3 +1,4 @@
+import {trialToken,isTrial} from "../lib/cloud-trial.mjs";
 import {previewLinks} from "../lib/preview-links.mjs";
 // Vercel bundles this handler without the root manifest. Catalogue CI checks parity.
 const serverVersion = "0.2.1";
@@ -338,7 +339,7 @@ async function renewPersistentWebSession(req, res, route, base) {
 
 async function agentUser(req) {
   const token = parseBearer(req.headers.authorization);
-  if (!token) return null;
+  if (!token || isTrial(token)) return null;
   requireDatabase();
   const r = await query(
     "SELECT id, user_id, name FROM mada_public_agents WHERE token_hash = $1 AND revoked_at IS NULL LIMIT 1",
@@ -1049,14 +1050,23 @@ async function handleAgentEnroll(req, res) {
   if (!await rateLimit(requesterKey(req, "agent-enroll"), 10, 600)) return jsonError(res, 429, "rate_limited");
   const body = await readBody(req);
   const code = String(body.pairCode || "").trim().toUpperCase();
-  const name = String(body.name || "Mada Commander agent").trim().slice(0, 80);
+  const trial = body.purpose === "cloud-trial";
+  let owner;
+  if (trial) {
+    if (process.env.VERCEL_ENV !== "preview" || req.headers.origin !== getPublicBase()) return jsonError(res,403,"preview_only");
+    owner = await sessionUser(req);
+    if (!owner) return jsonError(res,401,"login_required");
+    if (!await rateLimit("preview-cloud-trial:"+owner.userId,1,86400)) return jsonError(res,429,"trial_limit");
+  }
+  const name = trial ? "Temporary Cloud check (2 min)" : String(body.name || "Mada Commander agent").trim().slice(0, 80);
   if (!/^[A-Z0-9_-]{12,64}$/.test(code) || !name || /[\u0000-\u001f\u007f]/.test(name)) return jsonError(res, 400, "invalid_request");
   const agentId = crypto.randomUUID();
-  const agentToken = randomToken(32);
+  const agentToken = trial ? trialToken(randomToken(32)) : randomToken(32);
   const inserted = await withTransaction(async db => {
     const pair = await db.query(
-      "DELETE FROM mada_agent_pair_codes WHERE code_hash = $1 AND expires_at > now() RETURNING user_id",
-      [hashToken(code)]
+      "DELETE FROM mada_agent_pair_codes WHERE code_hash = $1 AND expires_at > now()" +
+        (trial ? " AND user_id = $2" : "") + " RETURNING user_id",
+      trial ? [hashToken(code),owner.userId] : [hashToken(code)]
     );
     if (!pair.rowCount) return false;
     await db.query(

@@ -1,3 +1,4 @@
+import {activeTrial,isTrial} from "../lib/cloud-trial.mjs";
 // Preview-only, on-demand renderer. Never forward credentials to the browser.
 import {query, databaseConfigured} from "../lib/db.mjs";
 import {parseBearer,hashToken} from "../lib/security.mjs";
@@ -90,7 +91,7 @@ export default async function cloud(req,res){
     }
     if(req.method!=="POST")return send(405,{error:"method_not_allowed"});
     const token=parseBearer(req.headers.authorization);
-    if(!token||token.length>4096)return send(401,{error:"unauthorized"});
+    if(!token||token.length>4096||(isTrial(token)&&!activeTrial(token)))return send(401,{error:"unauthorized"});
     const {rows}=await query("SELECT id FROM mada_public_agents WHERE token_hash=$1 AND revoked_at IS NULL LIMIT 1",[hashToken(token)]);
     if(!rows[0]||routing(rows[0].id)==="inactive")return send(401,{error:"unauthorized"});
     if(!/^application\/json\b/i.test(req.headers["content-type"]||""))return send(415,{error:"json_required"});
@@ -98,6 +99,11 @@ export default async function cloud(req,res){
     if(body===undefined){let raw="";for await(const chunk of req){raw+=chunk;if(raw.length>256)return send(413,{error:"oversize"})}body=raw}
     if(typeof body==="string")try{body=JSON.parse(body)}catch{return send(400,{error:"invalid_json"})}
     if(!body||body.confirmed!==true||!targets.has(body.site)||Object.keys(body).length!==2)return send(400,{error:"fixed_site_required"});
+    if(isTrial(token)){
+      if(body.site!=="example")return send(400,{error:"fixed_site_required"});
+      // Consume before launch. Concurrent replays can never start a second browser.
+      if(!await admit("trial:"+rows[0].id,1))return send(429,{error:"trial_used"});
+    }
     if(!await admit(rows[0].id,3)||!await admit("global",12))return send(429,{error:"quota"});
     const title=await render(body.site);
     return send(200,{title,mode:"cloud",oneShot:true});

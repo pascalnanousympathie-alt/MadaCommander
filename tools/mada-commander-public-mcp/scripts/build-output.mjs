@@ -10,6 +10,12 @@ const OUTPUT = path.join(ROOT, "public");
 const PAGES = ["index.html", "privacy.html", "support.html", "terms.html"];
 
 await fs.mkdir(OUTPUT, { recursive: true });
+const diagnostic = path.join(OUTPUT, "cloud-check.html");
+if (process.env.VERCEL_ENV === "preview") {
+  await fs.copyFile(path.join(ROOT, "cloud-check.html"), diagnostic);
+} else {
+  await fs.rm(diagnostic, {force:true});
+}
 for (const page of PAGES) {
   const source = await fs.readFile(path.join(ROOT, page), "utf8");
   await fs.writeFile(path.join(OUTPUT, page), previewLinks(source));
