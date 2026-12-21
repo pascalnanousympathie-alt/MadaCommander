@@ -113,3 +113,29 @@ test("Preview guide and panel share the deployment origin with inherited default
  const response=await fetch("http://127.0.0.1:"+server.address().port+"/connection.html");
  assert.equal(await response.text(),connectionPage(expected));
 });
+
+test('Standalone account checks tolerate older engines, redact details and ignore a cancelled response',async()=>{
+ const nodes={},calls=[];
+ const html=connectionPage(origin);
+ for(const [,id] of html.matchAll(/ id="([a-z]+)"/g))nodes[id]={value:id==='method'?'login':'',addEventListener(n,f){this[n]=f}};
+ const window={location:new URL(origin),addEventListener(){}};window.parent=window;
+ let status=200;
+ const fetch=async(path,opts)=>{
+   calls.push([path,opts.mode,opts.redirect]);
+   return {ok:status===200,status,json:async()=>({connections:[{persistent:true,clientId:'hidden-id'}],agents:[{connected:true,name:'hidden-agent'},{connected:false}]})};
+ };
+ vm.runInNewContext('Object.hasOwn=undefined;'+html.split('<script>')[1].split('</script>')[0],{window,document:{getElementById:id=>nodes[id]},URL,fetch});
+ const {devices,session,cancel,method}=nodes;
+ assert.deepEqual(calls,[]);
+ await devices.click();
+ assert.deepEqual(calls,[['/api/oauth/connections','same-origin','error'],['/api/agent/list','same-origin','error']]);
+ assert.match(session.textContent,/OAuth.*1.*associés.*2.*En ligne : 1/);
+ assert.doesNotMatch(session.textContent,/hidden-/);
+ status=401;await devices.click();assert.match(session.textContent,/Connectez-vous/);
+ status=503;await devices.click();assert.match(session.textContent,/indisponible/);
+ method.value='otp';method.change();assert.ok(devices.hidden);
+ await devices.click();assert.equal(calls.length,6);
+ method.value='login';method.change();status=200;
+ const pending=devices.click();cancel.click();await pending;
+ assert.equal(session.textContent,'');assert.ok(devices.hidden);
+});
