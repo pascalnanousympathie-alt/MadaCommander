@@ -93,8 +93,15 @@ jobs:
             android.util.Log.i("MadaCheck","START");
             android.webkit.WebView v=new android.webkit.WebView(this);
             getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            setContentView(v);
+            final boolean offscreen=getIntent().getBooleanExtra("offscreen",false);
+            if(!offscreen)setContentView(v);
+            else{
+             v.measure(android.view.View.MeasureSpec.makeMeasureSpec(480,1073741824),
+                       android.view.View.MeasureSpec.makeMeasureSpec(720,1073741824));
+             v.layout(0,0,480,720);
+            }
             if(getIntent().getBooleanExtra("check_https",false)){
+             v.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
              v.getSettings().setAllowFileAccess(false);
              v.getSettings().setAllowContentAccess(false);
              v.getSettings().setBlockNetworkImage(true);
@@ -106,7 +113,16 @@ jobs:
               @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView web,android.webkit.WebResourceRequest req){return true;}
               @Override public void onPageFinished(android.webkit.WebView web,String url){
                if("https://example.org/".equals(url) && "Example Domain".equals(web.getTitle()))
-                android.util.Log.i("MadaCheck","HTTPS_TITLE_OK");
+                if(!offscreen)android.util.Log.i("MadaCheck","HTTPS_TITLE_OK");
+                else if(!web.isAttachedToWindow()){
+                 final boolean resumed=getIntent().getBooleanExtra("reopened",false);
+                 new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
+                  web.stopLoading();
+                  web.destroy();
+                  android.util.Log.i("MadaCheck",resumed?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK");
+                  finish();
+                 });
+                }
               }
              });
              v.loadUrl("https://example.org/");
@@ -231,6 +247,19 @@ jobs:
             "Android WebView API 27 • HTTPS Example Domain title = "+https+" • Local system framebuffer = "+painted+"\n");
           console.log("ANDROID_HTTPS_TITLE",https);
           assert.ok(https,"WebView did not confirm the real HTTPS page title");
+          // Detached WebView on the disposable AVD. This does not certify Termux Chromium.
+          for(const reopened of [false,true]){
+            const marker=reopened?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK";
+            adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true","--ez","offscreen","true","--ez","reopened",String(reopened));
+            let complete=false;
+            for(let i=0;i<24;i++){
+              if(adb("logcat","-d","-s","MadaCheck:I").includes(marker)){complete=true;break}
+              await new Promise(r=>setTimeout(r,2000));
+            }
+            console.log(marker,complete);
+            assert.ok(complete,marker+" missing");
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Detached WebView API 27 • HTTPS title, destroy, cold reopen and destroy verified. Not Termux.\n");
           const result=adb("shell","am",...args);
           assert.match(result,/Starting: Intent/);
           assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
