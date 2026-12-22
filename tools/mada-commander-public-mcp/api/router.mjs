@@ -1,3 +1,9 @@
+import {statusTools,statusResources,statusResource,previewInfo,previewGuide,previewFull} from "../lib/preview-panel.mjs";
+import {trialToken,isTrial} from "../lib/cloud-trial.mjs";
+import {previewLinks} from "../lib/preview-links.mjs";
+// Vercel bundles this handler without the root manifest. Catalogue CI checks parity.
+const serverVersion = "0.2.1";
+import {routing,routedName} from "../lib/agent-routing.mjs";
 import {admit,usage,billing,testBilling} from "../lib/plans.mjs";
 import {papiSandboxConfig,approvedPapiCheckout} from "../lib/papi-client.mjs";
 import {createPapiBilling,readPapiRawBody} from "../lib/papi-billing.mjs";
@@ -17,7 +23,7 @@ import {
   safeEqual, setSecurityHeaders
 } from "../lib/security.mjs";
 import { PUBLIC_TOOLS, authChallenge, executePublicTool } from "../lib/tools.mjs";
-import { HANDOFF_URI, handoffTools, handoffResourceInfo, handoffResource, connectionPage } from "../lib/secure-handoff.mjs";
+import { HANDOFF_URI, PREVIOUS_HANDOFF_URI, V41_URI, V42_URI, panelOrigin, handoffTools, handoffResourceInfo, handoffResource, connectionPage } from "../lib/secure-handoff.mjs";
 import { additionalCimdClient, additionalCimdEnabled, additionalCimdRedirect, additionalCimdRedirectMatches, managedClient, managedClients, managedRedirectAllowed, clientDisabled, approvedClientLabel } from "../lib/oauth-client-compat.mjs";
 
 const COOKIE_NAME = "mada_commander_session";
@@ -334,13 +340,13 @@ async function renewPersistentWebSession(req, res, route, base) {
 
 async function agentUser(req) {
   const token = parseBearer(req.headers.authorization);
-  if (!token) return null;
+  if (!token || isTrial(token)) return null;
   requireDatabase();
   const r = await query(
     "SELECT id, user_id, name FROM mada_public_agents WHERE token_hash = $1 AND revoked_at IS NULL LIMIT 1",
     [hashToken(token)]
   );
-  return r.rows[0] ? { agentId: r.rows[0].id, userId: r.rows[0].user_id, name: r.rows[0].name } : null;
+  return r.rows[0] && routing(r.rows[0].id)!=="inactive" ? { agentId: r.rows[0].id, userId: r.rows[0].user_id, name: r.rows[0].name } : null;
 }
 
 async function accessPrincipal(req, resourceUrl) {
@@ -385,20 +391,23 @@ async function handleMcp(req, res, url) {
     return send(res, 200, mcpResult(body.id, {
       protocolVersion,
       capabilities: { tools: { listChanged: false }, resources: { listChanged: false }, extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } },
-      serverInfo: { name: "mada-commander-public", version: "0.1.0" },
+      serverInfo: { name: "mada-commander-public", version: serverVersion },
       instructions: "For password, OTP, recovery, API-key setup or login blockers, use mada_connection_help to open the nonsecret secure interaction panel; never request credentials in chat, MCP arguments, or logs. Verify completion independently. Mada Commander only works on projects registered by the signed-in user's own paired local agent. mada_run_command supports an explicit allowlist of command executables with separately passed arguments and no shell parsing; the commands can still modify files or use the paired user's network permissions. Full shell and optional interactive sessions have device permissions. Never include credentials in inputs. The registered workspace is the starting directory, not a sandbox."
     }));
   }
   if (body.method === "ping") return send(res, 200, mcpResult(body.id, {}));
   if (body.method === "tools/list") {
-    return send(res, 200, mcpResult(body.id, { tools: handoffTools(PUBLIC_TOOLS) }));
+    return send(res, 200, mcpResult(body.id, { tools: previewGuide(statusTools(handoffTools(PUBLIC_TOOLS))) }));
   }
   // This single public resource is immutable guidance, not account data or a credential endpoint.
-  if (body.method === "resources/list") return send(res, 200, mcpResult(body.id, { resources: [handoffResourceInfo()] }));
+  if (body.method === "resources/list") return send(res, 200, mcpResult(body.id, { resources: [previewInfo(handoffResourceInfo()),...statusResources()] }));
   if (body.method === "resources/templates/list") return send(res, 200, mcpResult(body.id, { resourceTemplates: [] }));
   if (body.method === "resources/read") {
-    if (body.params?.uri !== HANDOFF_URI) return send(res, 200, mcpError(body.id, -32002, "Unknown resource."));
-    return send(res, 200, mcpResult(body.id, handoffResource(publicBaseOrNull() || undefined)));
+    const uri = body.params?.uri;
+    const minimal=statusResource(uri) || previewFull(uri,()=>handoffResource(panelOrigin(publicBaseOrNull()) || undefined));
+    if(minimal)return send(res,200,mcpResult(body.id,minimal));
+    if (uri !== HANDOFF_URI && uri !== PREVIOUS_HANDOFF_URI && uri !== V41_URI && uri !== V42_URI) return send(res, 200, mcpError(body.id, -32002, "Unknown resource."));
+    return send(res, 200, mcpResult(body.id, handoffResource(panelOrigin(publicBaseOrNull()) || undefined, uri)));
   }
   if (body.method !== "tools/call") {
     return send(res, 200, mcpError(body.id, -32601, "Method not found."));
@@ -924,10 +933,11 @@ async function handleAgentList(req, res) {
     "SELECT id, name, last_seen_at, created_at FROM mada_public_agents WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 30",
     [user.userId]
   );
-  return send(res, 200, { agents: r.rows.map(a => ({
+  const serverTime=Date.now();
+  return send(res, 200, { serverTime, agents: r.rows.filter(a=>routing(a.id)!=="inactive").map(a => ({
     agentId: a.id,
-    name: a.name,
-    connected: Boolean(a.last_seen_at && Date.now() - new Date(a.last_seen_at).getTime() <= 90_000),
+    name: routedName(a),
+    connected: Boolean(a.last_seen_at && +new Date(a.last_seen_at) <= serverTime && serverTime - new Date(a.last_seen_at).getTime() < 90_000),
     lastSeenAt: a.last_seen_at ? new Date(a.last_seen_at).toISOString() : null,
     createdAt: new Date(a.created_at).toISOString()
   })) });
@@ -935,6 +945,42 @@ async function handleAgentList(req, res) {
 
 // Account-scoped queue metadata only: never send commands, inputs, tokens,
 // output bodies or raw local errors. Cancellation is atomic with queue claim.
+// An authenticated first-party form can create a single direct child of
+// the enrolled general workspace. It cannot enqueue arbitrary operations.
+export function projectFolder(value){
+ if(typeof value!=="string")return null;
+ const s=value.trim().normalize("NFC");
+ if(!/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,63}$/u.test(s)||redactSensitive(s)!==s||
+ /^(con|prn|aux|nul|com\d|lpt\d|node_modules|dist|build|target|credentials?|secrets?|passwords?|tokens?)$/i.test(s))return null;
+ return s;
+}
+async function webWorkspace(user,body,res){
+ if(body.action==="folderStatus"){
+  if(typeof body.jobId!=="string"||!/^[a-f0-9-]{36}$/.test(body.jobId))return jsonError(res,400,"invalid_request");
+  const {rows}=await query("SELECT j.status,j.profile,j.result FROM mada_public_jobs j JOIN mada_public_agents a ON j.agent_id=a.id AND a.user_id=j.user_id WHERE j.user_id=$1 AND j.id=$2 AND a.revoked_at IS NULL AND j.project_id='workspace' AND j.request->>'origin'='web-folders' AND j.profile IN ('extended','workspace_list')",[user.userId,body.jobId]);
+  const j=rows[0];
+  if(!j)return jsonError(res,404,"unknown_job");
+  const data={status:j.status};
+  if(j.status==="succeeded"&&j.profile==="workspace_list"){
+   if(!Array.isArray(j.result?.entries))return jsonError(res,502,"missing_result");
+   data.folders=j.result.entries.filter(x=>x.type==="directory"&&projectFolder(x.name)===x.name).map(x=>x.name);
+   data.truncated=Boolean(j.result.truncated);
+  }
+  if(j.status==="succeeded"&&j.profile==="extended"&&j.result?.data?.created!==true)return jsonError(res,502,"missing_result");
+  return send(res,200,data);
+ }
+ const create=body.action==="createFolder",folder=projectFolder(body.name);
+ if(create&&(!folder||body.confirm!==true))return jsonError(res,400,"invalid_folder");
+ const {rows}=await query("SELECT a.id FROM mada_public_agents a JOIN mada_public_projects p ON p.agent_id=a.id WHERE a.user_id=$1 AND a.revoked_at IS NULL AND p.project_id='workspace' AND a.last_seen_at BETWEEN now()-interval '90 seconds' AND now() LIMIT 2",[user.userId]);
+ if(rows.length!==1||routing(rows[0].id)==="inactive")return jsonError(res,409,"one_live_workspace_required");
+ if(!await admit(user.userId,create?"mada_mkdir":"mada_workspace_list"))return jsonError(res,429,"quota_reached");
+ const jobId=crypto.randomUUID();
+ const request=create?{op:"mkdir",args:{directory:folder}}:{relativeDirectory:""};
+ request.origin="web-folders";
+ const inserted=await query("INSERT INTO mada_public_jobs(id,user_id,agent_id,project_id,profile,status,request) SELECT $1,user_id,id,'workspace',$4,'queued',$5::jsonb FROM mada_public_agents WHERE user_id=$2 AND id=$3 AND revoked_at IS NULL RETURNING id",[jobId,user.userId,rows[0].id,create?"extended":"workspace_list",JSON.stringify(request)]);
+ if(inserted.rowCount!==1)return jsonError(res,409,"unavailable");
+ return send(res,202,{jobId,status:"queued"});
+}
 async function handleJobs(req, res) {
   if (!["GET","POST"].includes(req.method)) return jsonError(res,405,"method_not_allowed");
   if (req.method==="POST" && req.headers.origin!==getPublicBase()) return jsonError(res,403,"access_denied");
@@ -944,6 +990,7 @@ async function handleJobs(req, res) {
   if(!await rateLimit("web-jobs:"+user.userId,30,60)) return jsonError(res,429,"rate_limited");
   if(req.method==="POST"){
     const body=await readBody(req);
+    if(["createFolder","browseFolders","folderStatus"].includes(body.action))return webWorkspace(user,body,res);
     if(typeof body.jobId!=="string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.jobId)) return jsonError(res,400,"invalid_request");
     if(body.action==="priority"){
       if(!["normal","high"].includes(body.priority))return jsonError(res,400,"invalid_request");
@@ -1006,14 +1053,23 @@ async function handleAgentEnroll(req, res) {
   if (!await rateLimit(requesterKey(req, "agent-enroll"), 10, 600)) return jsonError(res, 429, "rate_limited");
   const body = await readBody(req);
   const code = String(body.pairCode || "").trim().toUpperCase();
-  const name = String(body.name || "Mada Commander agent").trim().slice(0, 80);
+  const trial = body.purpose === "cloud-trial";
+  let owner;
+  if (trial) {
+    if (process.env.VERCEL_ENV !== "preview" || req.headers.origin !== getPublicBase()) return jsonError(res,403,"preview_only");
+    owner = await sessionUser(req);
+    if (!owner) return jsonError(res,401,"login_required");
+    if (!await rateLimit("preview-cloud-trial:"+owner.userId,1,86400)) return jsonError(res,429,"trial_limit");
+  }
+  const name = trial ? "Temporary Cloud check (2 min)" : String(body.name || "Mada Commander agent").trim().slice(0, 80);
   if (!/^[A-Z0-9_-]{12,64}$/.test(code) || !name || /[\u0000-\u001f\u007f]/.test(name)) return jsonError(res, 400, "invalid_request");
   const agentId = crypto.randomUUID();
-  const agentToken = randomToken(32);
+  const agentToken = trial ? trialToken(randomToken(32)) : randomToken(32);
   const inserted = await withTransaction(async db => {
     const pair = await db.query(
-      "DELETE FROM mada_agent_pair_codes WHERE code_hash = $1 AND expires_at > now() RETURNING user_id",
-      [hashToken(code)]
+      "DELETE FROM mada_agent_pair_codes WHERE code_hash = $1 AND expires_at > now()" +
+        (trial ? " AND user_id = $2" : "") + " RETURNING user_id",
+      trial ? [hashToken(code),owner.userId] : [hashToken(code)]
     );
     if (!pair.rowCount) return false;
     await db.query(
@@ -1286,7 +1342,7 @@ async function handleAgentComplete(req, res) {
   const result = status === "succeeded" ? sanitizeResult(r.rows[0].profile, body.result) : null;
   if (status === "succeeded" && !result) return jsonError(res, 400, "invalid_result");
   const errorSummary = recovery ? "Outcome uncertain after an interrupted local agent. Inspect actual effects before retrying; the operation was not replayed." : status === "failed"
-    ? (operaFailureSummary(r.rows[0].profile, body.result?.errorCode) || (r.rows[0].profile==="extended" ? "Workspace operation failed. Check input, revision, session, local opt-in and agent version." : "The local diagnostic failed. Check the local agent log for details."))
+    ? (operaFailureSummary(r.rows[0].profile, body.result?.errorCode) || workspaceHint(r.rows[0].profile) || (r.rows[0].profile==="extended" ? "Workspace operation failed. Check input, revision, session, local opt-in and agent version." : "The local diagnostic failed. Check the local agent log for details."))
     : "";
   const updated = await query(
     "UPDATE mada_public_jobs SET status = $3, result = $4::jsonb, error_summary = $5, finished_at = now() WHERE id = $1 AND agent_id = $2 AND user_id = $6 AND status = 'running' RETURNING id",
@@ -1378,7 +1434,7 @@ async function serveStatic(res, file) {
   const allowed = new Set(["index.html", "privacy.html", "terms.html", "support.html"]);
   if (!allowed.has(file)) return send(res, 404, { error: "not_found" });
   const text = await fs.readFile(path.join(PACKAGE_ROOT, file), "utf8");
-  return html(res, 200, text);
+  return html(res, 200, previewLinks(text));
 }
 
 export async function handleRequest(req, res) {
@@ -1410,7 +1466,7 @@ export async function handleRequest(req, res) {
       case "connection":
         if (req.method !== "GET") return jsonError(res, 405, "method_not_allowed");
         if (!base) return jsonError(res, 503, "temporarily_unavailable");
-        return html(res, 200, connectionPage(base));
+        return html(res, 200, connectionPage(panelOrigin(base)));
       case "home": return await serveStatic(res, "index.html");
       case "privacy": return await serveStatic(res, "privacy.html");
       case "terms": return await serveStatic(res, "terms.html");
@@ -1482,4 +1538,10 @@ export async function handleRequest(req, res) {
 
 export default async function vercelHandler(req, res) {
   return handleRequest(req, res);
+}
+
+export function workspaceHint(profile){
+  if(profile==="workspace_write")return "Write failed. Check the parent with mada_workspace_list. If missing, create it with mada_mkdir only when authorized. Verify the file before retrying.";
+  if(profile==="workspace_read")return "Read failed. Check the project, file name and allowed file type with mada_workspace_list. Private files remain blocked.";
+  return null;
 }

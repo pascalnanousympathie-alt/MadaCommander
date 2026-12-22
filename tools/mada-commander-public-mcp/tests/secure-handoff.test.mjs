@@ -10,7 +10,7 @@ test("only the existing connection help gains UI metadata and schemas are preser
  assert.deepEqual(result[1].inputSchema,tools[1].inputSchema);
  assert.deepEqual(result[1].annotations,tools[1].annotations);
  assert.equal(result[1]._meta.ui.resourceUri,HANDOFF_URI);
- assert.equal(HANDOFF_URI,"ui://mada-commander/secure-interaction-v4.html");
+ assert.equal(HANDOFF_URI,"ui://mada-commander/secure-interaction-v4-3.html");
  assert.equal(result[1]._meta["openai/outputTemplate"],HANDOFF_URI);
  assert.equal(tools[1]._meta,undefined);
 });
@@ -74,7 +74,7 @@ test("host bridge uses a bounded long tool deadline and ignores unrelated host m
  const script=handoffHtml().split("<script>")[1].split("</script>")[0];
  vm.runInNewContext(script,{window:win,document:{getElementById:id=>nodes[id],createElement:()=>({value:"",textContent:""}),documentElement:{scrollHeight:300},body:{}},setTimeout(fn,ms){timers.push({fn,ms});return timers.length;},clearTimeout(){}});
  assert.equal(timers[0].ms,15000);
- const init=sent.find(m=>m.method==="ui/initialize");assert.equal(init.params.appInfo.version,"4.0.0");
+ const init=sent.find(m=>m.method==="ui/initialize");assert.equal(init.params.appInfo.version,"4.3.0");
  listener({source:parent,data:{jsonrpc:"2.0",id:init.id,result:{protocolVersion:"2026-01-26",hostCapabilities:{}}}});
  await Promise.resolve();await Promise.resolve();
  const action=nodes["portal-load"].handlers.click();
@@ -86,4 +86,23 @@ test("host bridge uses a bounded long tool deadline and ignores unrelated host m
  await action;
  assert.match(nodes["portal-status"].textContent,/Aucun projet connecté/);
  assert.equal(sent.filter(m=>m.method==="tools/call").length,1);
+});
+
+test("MCP initialization precedes optional controls and survives their failure",async()=>{
+ const sent=[];let receive;
+ const parent={postMessage(m,target){sent.push({m,target})}};
+ const win={parent,addEventListener(n,f){receive=f}};
+ const nodes={};
+ const document={documentElement:{scrollHeight:260},getElementById(id){
+   if(id.startsWith("portal-")||id.startsWith("browser-"))throw Error("optional control unavailable");
+   return nodes[id]??={value:id==="service"?"current":"login",addEventListener(){}};
+ }};
+ vm.runInNewContext(handoffHtml().split("<script>")[1].split("</script>")[0],{window:win,document,setTimeout:()=>1,clearTimeout(){}});
+ assert.equal(sent[0].m.method,"ui/initialize");
+ const origin="https://host.example";
+ receive({source:parent,origin,data:{jsonrpc:"2.0",id:sent[0].m.id,result:{protocolVersion:"2026-01-26",hostCapabilities:{}}}});
+ await Promise.resolve();await Promise.resolve();
+ assert.equal(sent[1].m.method,"ui/notifications/initialized");
+ assert.equal(sent[1].target,origin);
+ assert.match(nodes.message.textContent,/indisponible/);
 });

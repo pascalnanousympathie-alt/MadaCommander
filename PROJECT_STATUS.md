@@ -1,3 +1,25 @@
+# Mada Commander • checkpoint 2026-12-19
+
+## 0.2.0 • Preview • 2026-12-19
+
+Agent vaovao mbola tsy napetraka amin’ny finday. Ny agent 0.1.9 sy serveur production 0.1.8 no farany voamarina. Kaody v4.2 ho an’ny Preview ao PR 13. Mbola NO-GO ny publication. Atombohy amin’ny MC-101 sy BR-103. Aza mamerina asa amin’ny finday raha tsy fantatra ny valin’ny asa taloha. Ny lohateny manaraka dia checkpoint teo aloha.
+
+Instant production v4 VERIFIED MC-013 sy MC-014. Voasedra ny panneau sy ny baiko tao anatiny. Preview v4.1 MC-015 mila fanamarinana anaty client misaraka. CI 50498777340 nandalo tamin’ny checkpoint c025601 talohan’ny v4.1.
+
+## 0.1.9 • 19 Desambra 2026
+
+Agent 0.1.9 napetraka sy naverina tamin’ny runit. Worker iray. Mbola 0.1.8 ny serveur production ary mbola mampiseho ny profil taloha. Kaody Preview 1eabe8c, CI 50468172703. Atombohy amin’ny MC-101. Aza averina ny installation raha tsy misy fiovana na regression.
+
+**NO-GO** ho an’ny publication. Production 0.1.8. PR draft [#13](https://github.com/pascalnanousympathie-alt/MadaCommander/pull/13) ho an’ny Preview 0.1.9. Natao hitahiry ny pairing sy ny journal taloha ny fanovana. Tsy ahitana angon’ny tompony ity tatitra ity.
+
+## Reprise
+
+Vakio ny PROJECT_STATUS, TASKS_REMAINING, COMPLETED_TASKS, TEST_RESULTS, KNOWN_ISSUES, CHANGELOG, DEPLOYMENT_STATUS, RECOVERY_GUIDE ary RELEASE_CHECKLIST alohan’ny hanovana kaody. Ampitahao ny SHA sy ny CI amin’ny checkpoint. Atombohy amin’ny asa voalohany mbola misokatra. Tohizo izay tsy miankina amin’ny BLOCKED. Tsy averina ny VERIFIED raha tsy misy regression, fanovana mifandray aminy na porofo vaovao.
+
+Tehirizo isaky ny dingana ny ID, daty, kinova, sata sy porofo. Raha mihena ny quota, soraty ny SHA, ny fitsapana farany sy izay mbola tsy vita. Ny sata ampiasaina dia TODO, IN_PROGRESS, BLOCKED, IMPLEMENTED, TESTED, DEPLOYED, VERIFIED. Jereo ny MCP_MATRIX.csv ho an’ny fitaovana tsirairay. Ny asa voasoratra ao amin’ireo rakitra roa momba ny asa ihany no loharanon’ny sata ankehitriny.
+
+## Tantara teo aloha
+
 # Mada Commander — repository migration
 
 - Independent repository: pascalnanousympathie-alt/MadaCommander

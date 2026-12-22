@@ -9,6 +9,9 @@ const origin='https://preview.example.invalid';
 const principal={userId:'fixture',scope:['mada:workspace']};
 
 test('Text-only clients receive a same-environment guide with no change to the output schema',async t=>{
+  const branch=process.env.VERCEL_BRANCH_URL;
+  delete process.env.VERCEL_BRANCH_URL;
+  t.after(()=>{if(branch!==undefined)process.env.VERCEL_BRANCH_URL=branch;});
   const old=process.env.MADA_PUBLIC_BASE_URL;
   process.env.MADA_PUBLIC_BASE_URL=origin;
   t.after(()=>{if(old===undefined)delete process.env.MADA_PUBLIC_BASE_URL;else process.env.MADA_PUBLIC_BASE_URL=old});
@@ -17,6 +20,8 @@ test('Text-only clients receive a same-environment guide with no change to the o
   for(const text of [result.structuredContent.pairing,result.content[0].text]){
     assert.ok(text.includes(origin+'/connection.html'));
   }
+  assert.ok(result.content[0].text.includes('[Guide de connexion Mada Commander]('+origin+'/connection.html)'));
+  assert.match(result.content[0].text,/Never claim the panel is visible/);
   const server=createServer(handler);
   server.listen(0,'127.0.0.1');await once(server,'listening');
   t.after(()=>new Promise(resolve=>server.close(resolve)));
@@ -41,6 +46,9 @@ test('Host and standalone guide stay on Preview, with no input or terminal on th
   const widget=handoffResource(origin).contents[0];
   assert.equal(widget._meta.ui.domain,origin);
   assert.ok(widget._meta['openai/widgetCSP'].redirect_domains.includes(origin));
+  for (const key of ['connect_domains','resource_domains','frame_domains']) {
+    assert.deepEqual(widget._meta['openai/widgetCSP'][key],[]);
+  }
   for(const html of [widget.text,connectionPage(origin)]){
     assert.ok(html.includes(origin+'/#connect'));
     assert.ok(!html.includes('mada-commander-public-mcp.vercel.app'));
@@ -89,4 +97,45 @@ test('Guide session logic, OTP, cancel during check and reset (simulated DOM)',a
   assert.equal(target.textContent,'https://platform.openai.com/api-keys');
   await done.click();
   assert.match(nodes.message.textContent,/Aucune action/);
+});
+
+test("Preview guide and panel share the deployment origin with inherited defaults",async t=>{
+ const values={VERCEL_ENV:"preview",VERCEL_BRANCH_URL:"test-guide.vercel.app",MADA_PUBLIC_BASE_URL:origin,MADA_COMMANDER_DATABASE_URL:"",GOOGLE_OAUTH_CLIENT_ID:"",GOOGLE_OAUTH_CLIENT_SECRET:""};
+ for(const [key,value] of Object.entries(values)){
+  const old=process.env[key];process.env[key]=value;
+  t.after(()=>{if(old===undefined)delete process.env[key];else process.env[key]=old;});
+ }
+ const output=await executePublicTool("mada_connection_help",{},principal);
+ const expected="https://test-guide.vercel.app";
+ assert.ok(output.structuredContent.pairing.includes(expected+"/connection.html"));
+ const server=createServer(handler);server.listen(0,"127.0.0.1");await once(server,"listening");
+ t.after(()=>new Promise(r=>server.close(r)));
+ const response=await fetch("http://127.0.0.1:"+server.address().port+"/connection.html");
+ assert.equal(await response.text(),connectionPage(expected));
+});
+
+test('Standalone account checks tolerate older engines, redact details and ignore a cancelled response',async()=>{
+ const nodes={},calls=[];
+ const html=connectionPage(origin);
+ for(const [,id] of html.matchAll(/ id="([a-z]+)"/g))nodes[id]={value:id==='method'?'login':'',addEventListener(n,f){this[n]=f}};
+ const window={location:new URL(origin),addEventListener(){}};window.parent=window;
+ let status=200;
+ const fetch=async(path,opts)=>{
+   calls.push([path,opts.mode,opts.redirect]);
+   return {ok:status===200,status,json:async()=>({connections:[{persistent:true,clientId:'hidden-id'}],agents:[{connected:true,name:'hidden-agent'},{connected:false}]})};
+ };
+ vm.runInNewContext('Object.hasOwn=undefined;'+html.split('<script>')[1].split('</script>')[0],{window,document:{getElementById:id=>nodes[id]},URL,fetch});
+ const {devices,session,cancel,method}=nodes;
+ assert.deepEqual(calls,[]);
+ await devices.click();
+ assert.deepEqual(calls,[['/api/oauth/connections','same-origin','error'],['/api/agent/list','same-origin','error']]);
+ assert.match(session.textContent,/OAuth.*1.*associés.*2.*En ligne : 1/);
+ assert.doesNotMatch(session.textContent,/hidden-/);
+ status=401;await devices.click();assert.match(session.textContent,/Connectez-vous/);
+ status=503;await devices.click();assert.match(session.textContent,/indisponible/);
+ method.value='otp';method.change();assert.ok(devices.hidden);
+ await devices.click();assert.equal(calls.length,6);
+ method.value='login';method.change();status=200;
+ const pending=devices.click();cancel.click();await pending;
+ assert.equal(session.textContent,'');assert.ok(devices.hidden);
 });

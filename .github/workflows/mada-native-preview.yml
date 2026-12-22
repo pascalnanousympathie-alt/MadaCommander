@@ -1,0 +1,39 @@
+name: Mada Preview native MCP
+on:
+  push:
+    branches: [preview/agent-contact-projects-019]
+    paths: [.github/qa/native.py, .github/workflows/mada-native-preview.yml]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Test authenticated MCP jobs on disposable localhost
+        working-directory: tools/mada-commander-public-mcp
+        run: |
+          set -eu
+          umask 077
+          npm ci --ignore-scripts --no-audit --no-fund
+          home=$(mktemp -d)
+          export PATH="$(pg_config --bindir):$PATH"
+          python3 -m venv "$home/venv"
+          "$home/venv/bin/pip" install -q pexpect==4.9.0 ptyprocess==0.7.0
+          openssl rand -hex 32 >"$home/p"
+          initdb -D "$home/db" -A scram-sha-256 --pwfile="$home/p" --encoding=UTF8 --locale=C >/dev/null
+          pg_ctl -D "$home/db" -l "$home/server.log" -o "-k $home -h 127.0.0.1 -p 17892" start
+          trap 'pg_ctl -D "$home/db" stop -m fast; rm -rf -- "$home"' EXIT
+          export MADA_COMMANDER_DATABASE_URL="postgresql://$(whoami):$(cat "$home/p")@127.0.0.1:17892/postgres"
+          export MADA_PUBLIC_BASE_URL=https://127.0.0.1:18790 PORT=18790 NODE_ENV=test
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}"
+          export CERT="$home/crt" KEY="$home/key"
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout "$KEY" -out "$CERT" -days 1 -subj "/CN=localhost" -addext "subjectAltName=IP:127.0.0.1" 2>/dev/null
+          MADA_COMMANDER_CONFIRM_SCHEMA=YES node scripts/migrate.mjs
+          "$home/venv/bin/python" -u ../../.github/qa/native.py "$home"

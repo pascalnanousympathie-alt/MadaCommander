@@ -1,3 +1,5 @@
+import {routing,routedName} from "./agent-routing.mjs";
+import {panelOrigin} from "./secure-handoff.mjs";
 import { extraByName, extraTools, validateExtra } from "./catalog.mjs";
 import { usage } from "./plans.mjs";
 import { getPublicBase, redactSensitiveStructured } from "./security.mjs";
@@ -193,8 +195,8 @@ export const PUBLIC_TOOLS = Object.freeze([
   {
     name: "mada_list_projects",
     title: "List my connected projects",
-    description: "List only project aliases explicitly registered by this signed-in account's own paired agents. It returns a project alias, display label, branch, short commit hash, and the owning paired-agent ID needed to disambiguate repeated aliases. Local absolute paths, file contents, timestamps, and credentials are never returned.",
-    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    description: "Match the user’s project by name each time they switch projects. Use the selected online result without asking for IDs. If ambiguous, ask which label or device. Never guess. List only project aliases explicitly registered by this signed-in account's own paired agents. It returns a project alias, display label, branch, short commit hash, and the owning paired-agent ID needed to disambiguate repeated aliases. Local absolute paths, file contents, timestamps, and credentials are never returned.",
+    inputSchema: { type: "object", properties: { projectName: { type:"string", minLength:1, maxLength:120, description:"Optional project name or short selection phrase. Never include paths or secrets." } }, additionalProperties: false },
     outputSchema: {
       type: "object",
       properties: { projects: { type: "array", items: projectSummary } },
@@ -317,7 +319,7 @@ export const PUBLIC_TOOLS = Object.freeze([
   {
     name: "mada_workspace_write",
     title: "Write a project source file",
-    description: "Queue a write to one recognised text or source file within a registered local project. Existing files may be replaced. The operation is limited to project-relative paths, rejects credential-like content and blocks secret or generated directories. Use only for code or configuration changes explicitly requested by the signed-in user; run tests afterwards.",
+    description: "Queue a write to one recognised text or source file within a registered local project. The parent folder must exist. Check it with mada_workspace_list and use mada_mkdir first if authorized. Existing files may be replaced. The operation is limited to project-relative paths, rejects credential-like content and blocks secret or generated directories. Use only for code or configuration changes explicitly requested by the signed-in user; run tests afterwards.",
     inputSchema: {
       type: "object",
       properties: {
@@ -609,6 +611,7 @@ export async function executePublicTool(name, args, principal) {
     return { content: [{ type: "text", text: "The access token is missing the required scope." }], isError: true };
   }
 
+  if(routing(args?.agentId)==="inactive")return {isError:true,content:[{type:"text",text:"Inactive pairing. Refresh your project list."}]};
   if (extraByName.has(name)) {
     const fail = text => ({isError:true,content:[{type:"text",text}]});
     if(!validateExtra(name,args)) return fail("Invalid arguments for "+name);
@@ -630,12 +633,12 @@ export async function executePublicTool(name, args, principal) {
   switch (name) {
     case "mada_agent_status": {
       const r = await query(
-        "SELECT name, last_seen_at FROM mada_public_agents WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 20",
+        "SELECT id, name, last_seen_at FROM mada_public_agents WHERE user_id = $1 AND revoked_at IS NULL ORDER BY created_at DESC LIMIT 20",
         [principal.userId]
       );
-      const agents = r.rows.map(a => ({
-        name: a.name,
-        connected: Boolean(a.last_seen_at && Date.now() - new Date(a.last_seen_at).getTime() <= 90_000)
+      const agents = r.rows.filter(a=>routing(a.id)!=="inactive").map(a => ({
+        name: routedName(a),
+        connected: Boolean(a.last_seen_at && +new Date(a.last_seen_at) <= Date.now() && Date.now() - new Date(a.last_seen_at).getTime() < 90_000)
       }));
       return asResult({ agents }, agents.length ? "Found " + agents.length + " paired agent(s)." : "No agent is paired to this account yet.");
     }
@@ -644,15 +647,17 @@ export async function executePublicTool(name, args, principal) {
         "SELECT p.project_id, p.label, p.branch, p.head, a.id AS agent_id, a.last_seen_at FROM mada_public_projects p JOIN mada_public_agents a ON a.id = p.agent_id WHERE a.user_id = $1 AND a.revoked_at IS NULL ORDER BY p.label LIMIT 100",
         [principal.userId]
       );
-      const projects = r.rows.map(p => ({
+      const visible=r.rows.filter(p=>routing(p.agent_id)!=="inactive"&&!p.label.startsWith("[Archived] "));
+      const selected=matchProjectNames(visible,args?.projectName);
+      const projects = selected.map(p => ({
         projectId: p.project_id,
         name: p.label,
         branch: p.branch || "",
         head: p.head || "",
         agentId: p.agent_id,
-        agentConnected: Boolean(p.last_seen_at && Date.now() - new Date(p.last_seen_at).getTime() <= 90_000)
+        agentConnected: Boolean(p.last_seen_at && +new Date(p.last_seen_at) <= Date.now() && Date.now() - new Date(p.last_seen_at).getTime() < 90_000)
       }));
-      return asResult({ projects }, projects.length ? "Found " + projects.length + " project(s)." : "No project is registered. Pair your own agent and add a project locally.");
+      return asResult({ projects }, projects.length ? "Found " + projects.length + " project(s)." : args?.projectName?"No matching project. List available names or use the local project assistant.":"No project is registered. Pair your own agent and add a project locally.");
     }
     case "mada_run_diagnostics": {
       if (!isSafeProjectAlias(args?.projectId)) {
@@ -844,13 +849,13 @@ export async function executePublicTool(name, args, principal) {
     }
     case "mada_connection_help": {
       if (!args || typeof args !== "object" || Array.isArray(args) || Object.keys(args).length !== 0) return { isError: true, content: [{ type: "text", text: "Invalid arguments. This panel accepts no credentials or other input." }] };
-      const guide = getPublicBase() + "/connection.html";
+      const guide = panelOrigin(getPublicBase()) + "/connection.html";
       const data = {
         pairing: "Connexion sécurisée : " + guide + " — Sign in to the Mada Commander website and create a short-lived one-time pairing code. Run the local agent's pair command on your own device; never share the code.",
-        projects: "Register a project alias and absolute path in the local agent configuration. The absolute path stays on the device and is not uploaded by the agent heartbeat.",
+        projects: "Choose General workspace or use the local projects assistant on agent 0.1.9 or later. The absolute path stays on the device and is not uploaded by the agent heartbeat.",
         revoke: "Use the signed-in website to revoke a paired agent. The public service invalidates its token and cancels queued jobs; stop and remove the local config if you no longer use the agent."
       };
-      return asResult(data, "Si le panneau ne s’affiche pas, ouvrez le guide de connexion : " + guide + " . Connect only a device and workspace that you own or are authorized to administer. Use the secure interaction panel when available to select login, Google OAuth, OTP, API-key setup, recovery or another method. Enter credentials only on the verified official provider page or approved local secret interface. Never request or transmit credentials in chat, MCP calls, or logs. A manual completion report is not proof of authentication; verify the original authorized action before resuming.");
+      return asResult(data, "Always include this standalone guide link in your reply, even when the tool succeeds. The host may fail to render the panel. Never claim the panel is visible based on this result.\n\n[Guide de connexion Mada Commander](" + guide + ")\n\nConnect only a device and workspace that you own or are authorized to administer. Use the secure interaction panel when available to select login, Google OAuth, OTP, API-key setup, recovery or another method. Enter credentials only on the verified official provider page or approved local secret interface. Never request or transmit credentials in chat, MCP calls, or logs. A manual completion report is not proof of authentication; verify the original authorized action before resuming.");
     }
     default:
       return { content: [{ type: "text", text: "Unknown Mada Commander public tool." }], isError: true };
@@ -863,4 +868,15 @@ function safePublicResult(value) {
     try { result = JSON.parse(result); } catch { result = redactSensitive(result); }
   }
   return redactSensitiveStructured(result);
+}
+
+export function matchProjectNames(rows,phrase){
+ if(phrase===undefined)return rows;
+ if(typeof phrase!=="string"||phrase.length>120)return [];
+ const normalize=s=>s.normalize("NFKD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+ const wanted=normalize(phrase);
+ if(!wanted)return [];
+ const names=p=>[normalize(p.label),normalize(p.project_id)].filter(Boolean);
+ const exact=rows.filter(p=>names(p).includes(wanted));
+ return exact.length?exact:rows.filter(p=>names(p).some(n=>(" "+wanted+" ").includes(" "+n+" ")));
 }

@@ -52,8 +52,24 @@ test('MCP discovery, resource binding, OAuth scope and two-account isolation', a
   assert.ok(resources.some(x=>x.uri===uri));
   const [app]=(await call('resources/read',{uri})).result.contents;
   assert.equal(app.uri,uri);
+  assert.equal(uri,process.env.VERCEL_ENV==="preview"?"ui://mada-commander/preview-interaction-1.html":'ui://mada-commander/secure-interaction-v4-3.html');
+  assert.match(app.text,/id="checkBridge"/);
+  const legacy='ui://mada-commander/secure-interaction-v4.html';
+  assert.deepEqual(resources.map(r=>r.uri),process.env.VERCEL_ENV==="preview"?[uri,"ui://mada-commander/preview-status-1.html"]:[uri]);
+  const previous=(await call('resources/read',{uri:legacy})).result.contents[0];
+  assert.equal(previous.text,app.text);
+  assert.equal(previous.uri,legacy);
+  assert.deepEqual(previous._meta.ui.csp,app._meta.ui.csp);
+  assert.equal(previous._meta.ui.domain,origin);
+  const v43="ui://mada-commander/secure-interaction-v4-3.html";
+  assert.deepEqual((await call("resources/read",{uri:v43})).result.contents[0],{...previous,uri:v43});
+  const prior="ui://mada-commander/secure-interaction-v4-2.html";
+  assert.deepEqual((await call("resources/read",{uri:prior})).result.contents[0],{...previous,uri:prior});
+  for(const wrong of [legacy+'?x',uri+'#test',null,{}]){
+    assert.equal((await call('resources/read',{uri:wrong})).error.code,-32002);
+  }
   assert.equal(app.mimeType,'text/html;profile=mcp-app');
-  assert.equal(app._meta.ui.domain,origin);
+  assert.equal(app._meta.ui.domain,process.env.VERCEL_ENV==="preview"?undefined:origin);
   assert.ok(app.text.includes(origin+'/#connect'));
   assert.equal((await call('resources/read',{uri:'ui://unknown'})).error.code,-32002);
   const args={name,arguments:{}};

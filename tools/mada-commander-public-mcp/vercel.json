@@ -3,6 +3,10 @@
   "version": 2,
   "installCommand": "npm ci --include=dev",
   "functions": {
+    "api/cloud.mjs": {
+      "maxDuration": 30,
+      "includeFiles": "node_modules/@sparticuz/chromium/bin/**"
+    },
     "api/router.mjs": {
       "maxDuration": 30,
       "includeFiles": "*.html"

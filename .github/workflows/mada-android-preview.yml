@@ -1,0 +1,405 @@
+name: Android 8.1 browser preview
+on:
+  push:
+    branches: [preview/agent-contact-projects-019]
+    paths: [.github/workflows/mada-android-preview.yml]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Start disposable Android 8.1 device and check visible browser intent
+        working-directory: tools/mada-commander-public-mcp
+        run: |
+          set -eu
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          img='system-images;android-27;google_apis;x86'
+          install_sdk() {
+            for try in 1 2 3; do
+              if sdkmanager "$1" </dev/null; then return 0; fi
+              sleep 3
+            done
+            return 1
+          }
+          if ! command -v emulator; then install_sdk emulator; fi
+          install_sdk "$img"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/mada-user"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n mada27 -k "$img" -d pixel -p "$ANDROID_AVD_HOME/mada27.avd" <<< no
+          if [[ ! -f "$ANDROID_AVD_HOME/mada27.ini" ]]; then
+            test -f "$ANDROID_AVD_HOME/mada27.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-27\n' "$ANDROID_AVD_HOME/mada27.avd" > "$ANDROID_AVD_HOME/mada27.ini"
+          fi
+          emulator -list-avds | grep -Fx mada27
+          mkdir -p "$HOME/.android"
+          adb start-server
+          # On a disposable hosted VM only, limit KVM access to this job's runner.
+          if [[ -c /dev/kvm && ! -w /dev/kvm ]] && command -v setfacl >/dev/null; then
+            sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm
+          fi
+          mode=auto
+          if [[ ! -w /dev/kvm ]]; then mode=off; export ANDROID_I_WANT_MY_TCG=yes; fi
+          echo "AVD acceleration $mode"
+          cfg="$ANDROID_AVD_HOME/mada27.avd/config.ini"
+          sed -i -E '/^hw.lcd.(width|height|density) *=|^showDeviceFrame *=|^skin.(name|path) *=/d' "$cfg"
+          printf 'hw.lcd.width=480\nhw.lcd.height=800\nhw.lcd.density=160\nshowDeviceFrame=no\nskin.name=480x800\n' >> "$cfg"
+          "$ANDROID_HOME/emulator/emulator" -avd mada27 -cores 2 -no-metrics -no-snapshot -no-window -no-audio -gpu swiftshader -accel "$mode" > /tmp/avd.log 2>&1 &
+          pid=$!
+          trap 'timeout 10 adb emu kill >/dev/null 2>&1 || true' EXIT
+          for i in {1..140}; do
+            if ! kill -0 "$pid"; then tail -20 /tmp/avd.log; exit 1; fi
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 4
+          done
+          adb shell getprop ro.build.version.release
+          test "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" = 27
+          sleep 20
+          adb shell svc power stayon true
+          adb shell input keyevent KEYCODE_WAKEUP
+          adb shell wm dismiss-keyguard || true
+          # Only the disposable emulator. Complete normal HOME transition before capturing.
+          adb shell input keyevent KEYCODE_HOME
+          for key in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$key" 0
+          done
+          adb shell wm size
+          adb shell getprop sys.boot_completed
+          adb shell pm list packages | grep -Ei 'browser|chrome|webview' || true
+          if [[ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" == 27 ]]; then
+            (
+              cd "$(mktemp -d)"
+              bt=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -1)
+              export PATH="$(dirname "$bt"):$PATH"
+              jar=$(find "$ANDROID_HOME/platforms" -name android.jar | sort -V | tail -1)
+              cat > AndroidManifest.xml <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.mada.qa">
+           <uses-permission android:name="android.permission.INTERNET"/>
+           <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="27"/>
+           <application android:hardwareAccelerated="false" android:label="Mada QA">
+            <activity android:name=".Detached" android:hardwareAccelerated="false" android:exported="true"/>
+            <activity android:name=".Demo" android:hardwareAccelerated="true" android:exported="true">
+             <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https" android:host="example.org"/></intent-filter>
+            </activity>
+           </application>
+          </manifest>
+          XML
+              cat > Demo.java <<'JAVA'
+          package org.mada.qa;
+          public class Demo extends android.app.Activity {
+           // Detached WebViews have no owning ViewGroup. Keep one strong reference through teardown.
+           private android.webkit.WebView active;
+           private boolean failed;
+           @Override protected void onDestroy(){
+            if(active!=null){active.stopLoading();active.destroy();active=null;}
+            super.onDestroy();
+           }
+           @Override protected void onCreate(android.os.Bundle state){
+            super.onCreate(state);
+            if(!"https://example.org/".equals(getIntent().getDataString())){finish();return;}
+            android.util.Log.i("MadaCheck","START");
+            android.webkit.WebView v=new android.webkit.WebView(this);
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            final boolean offscreen=this instanceof Detached;
+            if(offscreen)active=v;
+            if(!offscreen)setContentView(v);
+            else{
+             v.measure(android.view.View.MeasureSpec.makeMeasureSpec(480,1073741824),
+                       android.view.View.MeasureSpec.makeMeasureSpec(720,1073741824));
+             v.layout(0,0,480,720);
+            }
+            if(getIntent().getBooleanExtra("check_https",false)){
+             v.getSettings().setCacheMode(android.webkit.WebSettings.LOAD_NO_CACHE);
+             v.getSettings().setAllowFileAccess(false);
+             v.getSettings().setAllowContentAccess(false);
+             v.getSettings().setBlockNetworkImage(true);
+             v.setWebViewClient(new android.webkit.WebViewClient(){
+              @Override public void onReceivedError(android.webkit.WebView web,android.webkit.WebResourceRequest req,android.webkit.WebResourceError err){
+               if(req.isForMainFrame())failed=true;
+               if(req.isForMainFrame())android.util.Log.i("MadaCheck","MAIN_FRAME_ERROR "+err.getErrorCode());
+              }
+              @Override public android.webkit.WebResourceResponse shouldInterceptRequest(android.webkit.WebView web,android.webkit.WebResourceRequest req){
+               if(req.isForMainFrame() && "https://example.org/".equals(req.getUrl().toString()))return null;
+               return new android.webkit.WebResourceResponse("text/plain","UTF-8",null);
+              }
+              @Override public boolean shouldOverrideUrlLoading(android.webkit.WebView web,android.webkit.WebResourceRequest req){return true;}
+              @Override public void onPageFinished(android.webkit.WebView web,String url){
+               android.util.Log.i("MadaCheck","FINISHED detached="+offscreen+" attached="+web.isAttachedToWindow());
+               if(!offscreen && !failed && "https://example.org/".equals(url) && "Example Domain".equals(web.getTitle()))
+                android.util.Log.i("MadaCheck",getIntent().getBooleanExtra("after_reboot",false)?"REBOOT_HTTPS_OK":"HTTPS_TITLE_OK");
+              }
+             });
+             v.loadUrl("https://example.org/");
+             if(offscreen){
+              final android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
+              final boolean resumed=getIntent().getBooleanExtra("reopened",false);
+              handler.postDelayed(new Runnable(){
+               int attempts=0;
+               public void run(){
+                if(active==null || failed || isFinishing())return;
+                if(!active.isAttachedToWindow() && "https://example.org/".equals(active.getUrl()) &&
+                   "Example Domain".equals(active.getTitle()) && active.getProgress()==100){
+                 active.stopLoading();
+                 active.destroy();
+                 active=null;
+                 android.util.Log.i("MadaCheck",resumed?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK");
+                 finish();
+                }else if(++attempts<80){
+                 if(attempts%16==0)android.util.Log.i("MadaCheck","Detached progress "+active.getProgress());
+                 handler.postDelayed(this,500);
+                }
+               }
+              },500);
+             }
+             return;
+            }
+            v.setWebViewClient(new android.webkit.WebViewClient(){
+             @Override public void onPageFinished(android.webkit.WebView view,String url){
+              android.util.Log.i("MadaCheck","LOCAL_WEBVIEW_OK "+view.getTitle());
+              view.postDelayed(new Runnable(){
+               int tries=0;
+               public void run(){
+                int w=view.getWidth(),h=view.getHeight();
+                if(w>0 && h>0 && view.isShown()){
+                 android.graphics.Bitmap b=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+                 view.draw(new android.graphics.Canvas(b));
+                 int a=0,z=0;
+                 for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2){
+                  int p=b.getPixel(x,y),r=android.graphics.Color.red(p),g=android.graphics.Color.green(p),u=android.graphics.Color.blue(p);
+                  if(r>130 && g<90 && u>95)a++;
+                  if(g>135 && r<75 && u<135)z++;
+                 }
+                 b.recycle();
+                 android.util.Log.i("MadaCheck","View samples "+w+"x"+h+" "+a+" "+z);
+                 if(a>500 && z>500){android.util.Log.i("MadaCheck","WEBVIEW_RENDER_OK");return;}
+                }
+                if(++tries<8)view.postDelayed(this,1200);
+               }
+              },1200);
+             }
+            });
+            android.util.Log.i("MadaCheck","ATTACHED");
+            // Read back the compositor window rather than calling View.draw().
+            v.postDelayed(new Runnable(){
+             int count=0;
+             public void run(){
+              if(isFinishing() || isDestroyed())return;
+              android.view.View decor=getWindow().getDecorView();
+              int w=decor.getWidth(),h=decor.getHeight();
+              if(w<1||h<1){if(++count<6)v.postDelayed(this,900);return;}
+              android.graphics.Bitmap image=android.graphics.Bitmap.createBitmap(w,h,android.graphics.Bitmap.Config.ARGB_8888);
+              android.view.PixelCopy.request(getWindow(),image,status->{
+               int upper=0,lower=0;
+               if(status==android.view.PixelCopy.SUCCESS){
+                for(int y=0;y<h;y+=2)for(int x=0;x<w;x+=2){
+                 int rgb=image.getPixel(x,y);
+                 int r=android.graphics.Color.red(rgb),g=android.graphics.Color.green(rgb),b=android.graphics.Color.blue(rgb);
+                 if(y<h/2 && r>130 && g<90 && b>95)upper++;
+                 if(y>h/2 && g>135 && r<75 && b<135)lower++;
+                }
+               }
+               image.recycle();
+               android.util.Log.i("MadaCheck","Window pixels "+status+" "+upper+" "+lower);
+               if(upper>500 && lower>500)android.util.Log.i("MadaCheck","WINDOW_PAINT_OK");
+               else if(++count<6)v.postDelayed(this,900);
+              },new android.os.Handler(android.os.Looper.getMainLooper()));
+             }
+            },1800);
+            v.loadDataWithBaseURL("https://fixture.invalid/","<meta name=viewport content='width=device-width,initial-scale=1'><title>Mada QA</title><body style='margin:0;background:rgb(30,180,90)'><div style='height:170px;background:rgb(180,40,130)'>Local Android QA</div><div style='height:250px;background:rgb(30,180,90)'>Page loaded</div></body>","text/html","UTF-8",null);
+           }
+          }
+          JAVA
+              aapt2 link -I "$jar" --manifest AndroidManifest.xml -o base.apk
+              echo 'package org.mada.qa; public final class Detached extends Demo {}' > Detached.java
+              javac -source 8 -target 8 -classpath "$jar" -d . Demo.java Detached.java
+              d8 --min-api 26 --lib "$jar" org/mada/qa/*.class
+              zip -q base.apk classes.dex
+              zipalign 4 base.apk aligned.apk
+              keytool -genkeypair -alias test -keystore test.jks -storepass android -keypass android -keyalg RSA -dname CN=Test -validity 1
+              apksigner sign --ks test.jks --ks-pass pass:android --out qa.apk aligned.apk
+              adb install qa.apk
+            )
+          fi
+          cat > "$RUNNER_TEMP/Frame.java" <<'JAVA'
+          import javax.imageio.ImageIO;
+          public class Frame {
+            public static void main(String[] args) throws Exception {
+              java.awt.image.BufferedImage img=ImageIO.read(new java.io.File(args[0]));
+              int top=0,bottom=0;
+              for(int y=0;y<img.getHeight();y++) for(int x=0;x<img.getWidth();x++){
+                int p=img.getRGB(x,y), r=p>>16&255, g=p>>8&255,b=p&255;
+                if(Math.abs(r-180)+Math.abs(g-40)+Math.abs(b-130)<18)top++;
+                if(Math.abs(r-30)+Math.abs(g-180)+Math.abs(b-90)<18)bottom++;
+              }
+              System.out.println("WebView screenshot pixels: magenta="+top+" green="+bottom);
+              if(top<2000 || bottom<2000) {
+                System.out.printf("Screen %dx%d samples %08x %08x%n",img.getWidth(),img.getHeight(),img.getRGB(img.getWidth()/2,img.getHeight()/4),img.getRGB(img.getWidth()/2,3*img.getHeight()/4));
+                System.exit(2);
+              }
+            }
+          }
+          JAVA
+          javac "$RUNNER_TEMP/Frame.java"
+          node --input-type=module <<'JS'
+          import {visibleArgs} from "./lib/browser-modes.mjs";
+          import {execFileSync as exec} from "node:child_process";
+          import assert from "node:assert/strict";
+          const adb=(...a)=>exec("adb",a,{encoding:"utf8",timeout:20000}).trim();
+          const pkg="com.android.chrome";
+          const installed=adb("shell","pm","list","packages").split(/\s+/).includes("package:"+pkg);
+          const args=visibleArgs("example",pkg);
+          if(!installed) {
+            console.log("Offline WebView fixture, Chrome package not installed");
+            args[args.length-1]="org.mada.qa";
+          }
+          async function waitForFocus(expected){
+            let focus="";
+            for(let i=0;i<30;i++){
+              await new Promise(resolve=>setTimeout(resolve,3000));
+              focus=adb("shell","dumpsys","window","windows").split("\n").find(v=>v.includes("mCurrentFocus="))||"";
+              if(/Application Not Responding/.test(focus)){
+                let xml="";
+                try{xml=exec("adb",["shell","uiautomator","dump","/dev/tty"],{encoding:"utf8",timeout:9000})}catch{continue}
+                const wait=xml.match(/text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/i);
+                if(wait)adb("shell","input","tap",String((+wait[1]+ +wait[3])>>1),String((+wait[2]+ +wait[4])>>1));
+              } else if(expected.test(focus))return focus;
+            }
+            console.log(focus);throw Error("Foreground not confirmed");
+          }
+          console.log(adb("shell","am","start","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/"));
+
+          for(let i=0;i<24;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("LOCAL_WEBVIEW_OK"))break;
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          const evidence=adb("logcat","-d","-s","MadaCheck:I");
+          console.log(evidence);
+          if(!evidence.includes("LOCAL_WEBVIEW_OK"))console.log(adb("logcat","-d","-s","AndroidRuntime:E","WebViewFactory:I").slice(-1400));
+          assert.match(evidence,/START/);
+          console.log(await waitForFocus(/org\.mada\.qa/));
+          assert.match(evidence,/LOCAL_WEBVIEW_OK Mada QA/);
+          adb("shell","input","keyevent","KEYCODE_WAKEUP");
+          adb("shell","wm","dismiss-keyguard");
+          const hierarchy=()=>{
+            const xml="/data/local/tmp/mada-qa-window.xml";
+            adb("shell","rm","-f",xml);
+            adb("shell","uiautomator","dump",xml);
+            return adb("shell","cat",xml);
+          };
+          const file=process.env.RUNNER_TEMP+"/webview.png";
+          const fs=await import("node:fs");
+          let painted=false;
+          for(let n=0;n<2;n++){
+            await new Promise(r=>setTimeout(r,3000));
+            fs.writeFileSync(file,exec("adb",["exec-out","screencap","-p"],{maxBuffer:8000000,timeout:30000}));
+            try{console.log(exec("java",["-cp",process.env.RUNNER_TEMP,"Frame",file],{encoding:"utf8"}));painted=true;break}
+            catch(e){console.log(String(e.stdout||"").trim())}
+          }
+          if(!painted){
+            try {
+              const root=hierarchy();
+              console.log("Screen owners",[...new Set([...root.matchAll(/package="([a-zA-Z0-9_.]+)"/g)].map(m=>m[1]))]);
+            }catch{console.log("No UI hierarchy")}
+            console.log(adb("shell","dumpsys","power").split("\n").filter(s=>/mWakefulness=|Display Power: state/.test(s)));
+          }
+          const viewEvidence=adb("logcat","-d","-s","MadaCheck:I");
+          console.log(viewEvidence,"System framebuffer verified:",painted);
+          const windowPaint=viewEvidence.includes("WINDOW_PAINT_OK");
+          console.log("ANDROID_WINDOW_PIXELS",windowPaint);
+          assert.ok(painted||windowPaint,"No composited window evidence");
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Window PixelCopy = "+windowPaint+" • system PNG pixels = "+painted+"\n");
+          // A real network check is separate from the local paint oracle.
+          adb("shell","am","start","-S","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true");
+          await waitForFocus(/org\.mada\.qa/);
+          let https=false;
+          for(let i=0;i<15;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("HTTPS_TITLE_OK")){https=true;break}
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            "Android WebView API 27 • HTTPS Example Domain title = "+https+" • Local system framebuffer = "+painted+"\n");
+          console.log("ANDROID_HTTPS_TITLE",https);
+          let accessible=false;
+          for(let n=0;n<3 && !accessible;n++){
+            try{
+              const tree=hierarchy();
+              accessible=tree.includes("Example Domain") && tree.includes("org.mada.qa");
+            }catch{}
+          }
+          console.log("FOREGROUND_HTTPS_ACCESSIBILITY",accessible);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"HTTPS title in foreground accessibility tree = "+accessible+"\n");
+          assert.ok(https,"WebView did not confirm the real HTTPS page title");
+          // Detached WebView on the disposable AVD. This does not certify Termux Chromium.
+          for(const reopened of [false,true]){
+            const marker=reopened?"OFFSCREEN_REOPEN_CLOSE_OK":"OFFSCREEN_LOAD_CLOSE_OK";
+            adb("shell","am","start","-S","-n","org.mada.qa/.Detached","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true","--ez","reopened",String(reopened));
+            let complete=false;
+            for(let i=0;i<24;i++){
+              if(adb("logcat","-d","-s","MadaCheck:I").includes(marker)){complete=true;break}
+              await new Promise(r=>setTimeout(r,2000));
+            }
+            console.log(marker,complete);
+            if(!complete)console.log(adb("logcat","-d","-s","MadaCheck:I","AndroidRuntime:E").slice(-1100));
+            assert.ok(complete,marker+" missing");
+          }
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Detached WebView API 27 • HTTPS title, destroy, cold reopen and destroy verified. Not Termux.\n");
+          // Test the installed Chromium WebView shell independently of our QA Activity.
+          if(adb("shell","pm","list","packages").includes("package:org.chromium.webview_shell")){
+            const shellPkg="org.chromium.webview_shell";
+            const launch=adb("shell","am","start","-W","-a","android.intent.action.VIEW","-d","https://example.org/","-p",shellPkg);
+            let page=false;
+            if(!/Error|Exception/.test(launch)){
+              for(let n=0;n<3&&!page;n++){
+                try{
+                  const tree=hierarchy();
+                  page=tree.includes(shellPkg)&&tree.includes("Example Domain")&&tree.includes("example.org");
+                }catch{}
+              }
+            }
+            console.log("INSTALLED_WEBVIEW_SHELL_HTTPS",page);
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,"Installed WebView shell HTTPS accessibility = "+page+"\n");
+          }
+          const result=adb("shell","am",...args);
+          assert.match(result,/Starting: Intent/);
+          assert.doesNotMatch(result,/error|denial|exception|unable to resolve/i);
+          const focus=await waitForFocus(installed?/com\.android\.chrome/:/org\.mada\.qa/);
+          console.log(focus);
+          assert.match(focus,installed?/com\.android\.chrome/:/org\.mada\.qa/i);
+          if(!installed)assert.match(adb("logcat","-d","-s","MadaCheck:I"),/LOCAL_WEBVIEW_OK/);
+          const png=exec("adb",["exec-out","screencap","-p"],{maxBuffer:8000000});
+          assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+          console.log("Android foreground and PNG verified",png.length,"bytes. Page content not asserted.");
+          if(/FirstRunActivity/.test(focus)){
+            console.log("CHROME_FIRST_RUN - Chrome navigation not verified");
+            try{
+              const tree=hierarchy();
+              console.log("CHROME_ONBOARDING",JSON.stringify({terms:/Terms of Service|Terms of Use/i.test(tree),accept:/Accept &amp; continue|Accept and continue/i.test(tree),skip:/text="Skip"/i.test(tree)}));
+            }catch{console.log("Chrome first-run controls unavailable")}
+          }
+          // Reboot only the disposable AVD. Never accept Chrome terms from automation.
+          const boot=()=>adb("shell","cat","/proc/sys/kernel/random/boot_id");
+          const before=boot();
+          adb("reboot");
+          let restarted=false;
+          for(let i=0;i<72;i++){
+            await new Promise(r=>setTimeout(r,3000));
+            try{if(adb("shell","getprop","sys.boot_completed")==="1" && boot()!==before){restarted=true;break}}catch{}
+          }
+          assert.ok(restarted,"No fresh Android boot detected");
+          adb("shell","input","keyevent","KEYCODE_WAKEUP");
+          adb("shell","wm","dismiss-keyguard");
+          adb("shell","am","start","-W","-n","org.mada.qa/.Demo","-a","android.intent.action.VIEW","-d","https://example.org/","--ez","check_https","true","--ez","after_reboot","true");
+          await waitForFocus(/org[.]mada[.]qa/);
+          let restored=false;
+          for(let i=0;i<22;i++){
+            if(adb("logcat","-d","-s","MadaCheck:I").includes("REBOOT_HTTPS_OK")){restored=true;break}
+            await new Promise(r=>setTimeout(r,2000));
+          }
+          console.log("ANDROID_REBOOT_HTTPS",restored);
+          assert.ok(restored,"Fresh HTTPS title required after reboot");
+          JS

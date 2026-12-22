@@ -24,7 +24,7 @@ test("only the least-privilege public tool surface is advertised", () => {
     assert.ok(tool.outputSchema && tool.outputSchema.type === "object");
     assert.equal(
       tool.annotations.openWorldHint,
-      ["mada_mcp_tools", "mada_mcp_call", "mada_run_command", "mada_run_shell", "mada_terminal_start", "mada_terminal_input", "mada_click",
+      ["mada_browser_preview_start", "mada_browser_preview_status", "mada_browser_preview_close", "mada_browser_snapshot", "mada_mcp_tools", "mada_mcp_call", "mada_run_command", "mada_run_shell", "mada_terminal_start", "mada_terminal_input", "mada_click",
        "mada_ai_image_generate", "mada_ai_image_edit", "mada_ai_music_generate", "mada_ai_voice_generate", "mada_ai_video_generate", "mada_ai_audio_transcribe", "mada_ai_text_generate", "mada_ai_job_status", "mada_ai_job_cancel"].includes(tool.name),
       "only reviewed external operations are open-world"
     );
@@ -247,11 +247,11 @@ test("live MCP HTTP surface initializes, lists tools, and challenges unauthentic
   assert.ok(listed.body.result.tools.every(t => t.outputSchema && t.outputSchema.type === "object"));
 
   const uiTool = listed.body.result.tools.find(t=>t.name==="mada_connection_help");
-  assert.equal(uiTool._meta.ui.resourceUri,"ui://mada-commander/secure-interaction-v4.html");
-  assert.equal(listed.body.result.tools.filter(t=>t._meta?.ui?.resourceUri).length,1);
+  assert.equal(uiTool._meta.ui.resourceUri,process.env.VERCEL_ENV==="preview"?"ui://mada-commander/preview-interaction-1.html":"ui://mada-commander/secure-interaction-v4-3.html");
+  assert.equal(listed.body.result.tools.filter(t=>t._meta?.ui?.resourceUri).length,process.env.VERCEL_ENV==="preview"?2:1);
   assert.equal(init.body.result.capabilities.resources.listChanged,false);
   const uiList=await rpc({jsonrpc:"2.0",id:201,method:"resources/list"});
-  assert.equal(uiList.body.result.resources.length,1);
+  assert.equal(uiList.body.result.resources.length,process.env.VERCEL_ENV==="preview"?2:1);
   const uri=uiList.body.result.resources[0].uri;
   assert.equal(uri,uiTool._meta.ui.resourceUri);
   const uiRead=await rpc({jsonrpc:"2.0",id:202,method:"resources/read",params:{uri}});

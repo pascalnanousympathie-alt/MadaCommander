@@ -1,6 +1,6 @@
 {
   "name": "mada-commander-public-mcp",
-  "version": "0.1.8",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "Isolated least-privilege public MCP service for Mada Commander; it never imports the private Termux Commander.",
@@ -24,9 +24,11 @@
     "smoke:production": "node scripts/smoke-production.mjs"
   },
   "dependencies": {
+    "@sparticuz/chromium": "158.0.1",
     "parse5": "8.0.0",
     "pdf-lib": "1.17.1",
     "pg": "^8.16.3",
+    "puppeteer-core": "26.3.0",
     "saxes": "6.0.0",
     "typescript": "5.9.3",
     "yauzl": "3.4.0",
